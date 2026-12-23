@@ -59,3 +59,12 @@ test('tailles de panneaux et de portes', () => {
   const pl = { cols: [75], rows: [17.5], D: 35, faces: {} }; assert.ok(C.faceOk(pl, 'h:0:0', 'troué')); assert.ok(!C.faceOk(pl, 'b:0:0', 'troué')); assert.ok(C.faceOk(pl, 'b:0:0'));
   assert.ok(C.doorOk(75, 35)); assert.ok(!C.doorOk(35, 75)); assert.ok(!C.doorOk(35, 39.5));
 });
+test('la liste suit le dessin en gardant les ajustements', () => {
+  const p = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'b:0:0': 'Blanc', 'h:0:0': 'Blanc', 'h:0:1': 'Blanc' } }, k = v => C.panelId ? 'p|Blanc|35|75|' + v : '';
+  const parts = C.add(C.calc(p), { 's|connecteur-boules': 1 }); parts['s|pied-angle'] = parts['s|pied']; delete parts['s|pied']; parts[k('')]--; parts[k('troué')] = 1;
+  const q = JSON.parse(JSON.stringify(p)); delete q.faces['b:0:0'];
+  assert.deepEqual(C.suivre(parts, p, p), {});
+  assert.deepEqual(C.suivre(parts, p, q), { [k('')]: -1 });
+  q.faces = {}; assert.deepEqual(C.suivre(parts, p, q), { [k('')]: -2, [k('troué')]: -1 });
+  const g = { ...p, rows: [35, 35] }, d = C.suivre(parts, p, g); assert.deepEqual(C.clean(C.add(C.calc(p), d)), C.calc(g));
+});

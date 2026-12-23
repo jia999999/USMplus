@@ -232,7 +232,7 @@ function vBuild() {
   return `<div class="duo dessin"><div class="g"><div class="row"><button class="link" data-a="bcancel" style="margin-top:-12px">Annuler</button></div><h1>${B.kind === 'm' ? 'Forme du meuble' : 'Dessine ton meuble'}</h1>
   <label class="f">Nom<input type="text" id="bname" maxlength="60" value="${esc(B.nom)}" placeholder="Ex. : Bibliothèque salon"></label>
   <div data-tubes style="cursor:pointer">${drawing(P, 350, 230, { lack: tubeLack(lack), feet: feet(need), pick: true })}</div>
-  <small style="display:block;margin-top:8px">Touche un tube du dessin pour l’enlever. Touche le pointillé pour le remettre.</small>
+  <small style="display:block;margin-top:8px">Touche un tube du dessin pour l’enlever. Touche le pointillé pour le remettre.${B.kind === 'm' ? (suit(S.meubles.find(x => x.id === B.id)) ? ' La liste de pièces suivra le dessin.' : ' Ce dessin ne change pas la liste de pièces du meuble.') : ''}</small>
   <div class="soft" style="margin-top:6px">${dimTxt(P)} : ${pl(need['s|boule'] || 0, 'boule')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 't'))), 'tube')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 'p'))), 'panneau').replace('panneaus', 'panneaux')}</div>
   ${have ? `<b class="${n ? 'bad' : ''}">${n ? 'Il manque ' + pl(n, 'pièce') + ' en stock libre' : 'Tout est en stock libre'}</b>` : ''}
   </div><div class="d"><div class="sec"><h2>Cases, vues de face (cm)</h2><small>Touche une case pour la choisir, encore une fois pour l’enlever, et + pour la remettre.</small><div class="grid" style="grid-template-columns:70px repeat(${P.cols.length},minmax(62px,1fr))">
@@ -288,6 +288,8 @@ const clip = async (txt, msg) => { try { await navigator.clipboard.writeText(txt
 const steps = { qty: () => ({ get: () => U.qty, set: n => U.qty = Math.max(1, n) }), sheetQty: () => ({ get: () => U.sheetQty, set: n => U.sheetQty = n }), ed: id => ({ get: () => U.ed.parts[id], set: n => U.ed.parts[id] = n }) };
 const bump = (el, d) => { const s = steps[el.dataset.k](el.dataset.v); s.set(Math.max(0, s.get() + d)); el.parentNode.querySelector('input').value = s.get(); };
 const holdName = () => { const n = $('#edname'); if (n && U.ed) { U.ed.nom = n.value; const c = $('#edstock'); if (c) U.ed.stock = c.checked; } const b = $('#bname'); if (b && U.build) U.build.nom = b.value; };
+// Les meubles de l'inventaire de départ (m1 à m15) gardent leur liste ; ceux montés depuis l'app suivent leur dessin
+const suit = m => m && m.plan && !/^m\d{1,2}$/.test(m.id);
 const noSize = (P, k) => { const [a, b] = C.faceDim(P, k).sort((x, y) => x - y); return `Le panneau ${fr(a)} × ${fr(b)} n’existe pas.`; };
 // après un changement de dimension : les panneaux qui n'existent pas partent, les portes et les troués impossibles deviennent des panneaux normaux
 function trim(P) { let n = 0, d = 0; for (const k of C.usedFaces(P)) { const [c, v] = P.faces[k].split('|'); if (C.faceOk(P, k, v)) continue; if (C.faceOk(P, k)) { P.faces[k] = c; d++; } else { delete P.faces[k]; n++; } }
@@ -330,10 +332,16 @@ const A = {
   up: v => change('Ordre des projets changé', () => { const i = S.projets.findIndex(x => x.id === v); S.projets.unshift(...S.projets.splice(i, 1)); }),
   pdel: v => { const p = S.projets.find(x => x.id === v); U.p = null; change(`Projet ${p.nom} supprimé`, () => S.projets = S.projets.filter(x => x !== p)); scrollTo(0, 0); },
   bcancel: () => { const k = U.build.kind; U.build = null; if (k === 'm') U.tab = 'meubles'; render(1); }, leave: () => { U.build = null; close(); U.tab = U.next; render(1); },
-  bsave: () => { holdName(); const B = U.build, nom = B.nom.trim() || 'Sans nom', plan = B.plan; U.build = null; const all = C.edges({ ...plan, hide: [] }); plan.hide = plan.hide.filter(k => all.has(k)); plan.faces = Object.fromEntries(C.usedFaces(plan).map(k => [k, plan.faces[k]]));
+  bsave: v => { holdName(); const B = U.build, nom = B.nom.trim() || 'Sans nom', plan = B.plan, all = C.edges({ ...plan, hide: [] }); plan.hide = plan.hide.filter(k => all.has(k)); plan.faces = Object.fromEntries(C.usedFaces(plan).map(k => [k, plan.faces[k]]));
+    const m0 = B.kind === 'm' && S.meubles.find(x => x.id === B.id), was0 = JSON.parse(B.was), diff = suit(m0) ? C.suivre(m0.parts, was0, plan, JSON.stringify({ ...was0, hide: 0 }) !== JSON.stringify({ ...plan, hide: 0 })) : {}, ids = C.sorted(Object.keys(diff));
+    if (ids.length && v !== 'ok') return sheet(`<h2>La liste de pièces suit le dessin</h2><div class="sec">${ids.map(i => `<div class="edit"><span class="row" style="justify-content:flex-start"><span style="width:62px;flex:none">${thumb(i, 56)}</span><span>${esc(C.name(i))}</span></span><b style="font-size:20px;white-space:nowrap">${diff[i] > 0 ? '+' : '−'} ${Math.abs(diff[i])}</b></div>`).join('')}</div>
+      <label class="ck" style="margin-top:8px"><input type="checkbox" id="sustock" checked><span>Prendre ces pièces dans le stock, ou les y remettre</span></label><button class="btn big dark" style="margin-top:12px" data-a="bsave" data-v="ok">Enregistrer</button>`);
+    const stock = ids.length && $('#sustock')?.checked;
+    if (stock) { const lack = ids.filter(i => diff[i] > (S.libre[i] || 0)); if (lack.length) return toast('Pas assez en stock : ' + lack.map(C.name).join(', ')); }
+    if (ids.length) close(); U.build = null;
     // supprimé entre-temps sur un autre appareil : le dessin n'est pas perdu, il devient un projet
     if (B.kind !== 'new' && !(B.kind === 'm' ? S.meubles : S.projets).some(x => x.id === B.id)) B.kind = 'new';
-    if (B.kind === 'm') { U.tab = 'meubles'; U.m = B.id; change(`${nom} dessiné`, () => { const m = S.meubles.find(x => x.id === B.id); m.nom = nom; m.plan = plan; }); }
+    if (B.kind === 'm') { U.tab = 'meubles'; U.m = B.id; change(`${nom} dessiné`, () => { const m = S.meubles.find(x => x.id === B.id); m.nom = nom; m.plan = plan; if (ids.length) { m.parts = C.clean(C.add(m.parts, diff)); if (stock) S.libre = C.add(S.libre, diff, -1); } }); }
     else if (B.kind === 'p') change(`${nom} redessiné`, () => { const p = S.projets.find(x => x.id === B.id), touched = JSON.stringify(plan) !== B.was; p.nom = nom; p.plan = plan;
       // seuls des tubes ont changé : on corrige la liste au lieu de la recalculer entièrement
       const was = JSON.parse(B.was), same = JSON.stringify({ ...was, hide: 0 }) === JSON.stringify({ ...plan, hide: 0 });
