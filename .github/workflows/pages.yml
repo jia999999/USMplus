@@ -36,5 +36,6 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
+      - run: sleep 15   # GitHub ne voit pas toujours tout de suite le fichier qu'on vient d'envoyer
       - id: deploy
         uses: actions/deploy-pages@v5
