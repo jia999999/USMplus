@@ -133,3 +133,9 @@ test('tablettes intermédiaires : tailles du catalogue, métal et verre', () => 
   const f = { 'p:0:0:0': 'Blanc|tablette', 'p:0:0:2': 'Verre|tablette' }, q = C.calc(P(75, 35, f)); assert.equal(q['p|Blanc|35|75|tablette'], 1); assert.equal(q['p|Verre|35|75|tablette'], 1);
   assert.deepEqual(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: P(75, 35, f) }] }).projets[0].plan.faces, f); assert.ok(!/NaN|undefined/.test(C.draw(P(75, 35, f), { w: 300, h: 200 }).svg));
 });
+test('écarts entre liste et dessin', () => {
+  const plan = { cols: [35], rows: [35], D: 35, off: {}, hide: [], faces: { 'h:0:0': 'Blanc', 'h:0:1': 'Blanc', 'v:0:0': 'Blanc|intérieur' } }, k = 'p|Blanc|35|35|', c = C.calc(plan), e = x => C.ecarts({ ...c, ...x }, plan);
+  assert.deepEqual(e({}), { nombre: [], type: [] }); assert.deepEqual(e({ 't|350|': 10, 't|350|trou': 2, 's|pied': 0, 's|connecteur-boule': 3, 'a|Chiffon': 1, [k]: 1, [k + 'abîmé']: 1 }), { nombre: [], type: [] });
+  assert.deepEqual(e({ 's|boule': 7 }).nombre, [['s|boule', 7, 8]]); assert.deepEqual(e({ [k]: 0, [k + 'troué']: 2 }), { nombre: [], type: [[k + 'troué', 2, 0]] }); assert.deepEqual(e({ [k]: 3 }), { nombre: [[k, 4, 3]], type: [] });
+  assert.deepEqual(e({ 'p|Blanc|35|75|plateau': 1 }).nombre, [['p|Blanc|35|75|plateau', 1, 0]]);
+});

@@ -381,6 +381,17 @@ const Core = (() => {
       for (const j of [i, ...autres(i)]) { const q = Math.min(-n, (parts[j] || 0) + Math.min(0, d[j] || 0)); if (q > 0) { d[j] = (d[j] || 0) - q; n += q; } } }
     return Object.fromEntries(Object.entries(d).filter(([, n]) => n));
   }
+  // Écarts entre la liste de pièces et ce que le dessin demande : [pièce, liste, dessin]. Un tube fendu vaut un tube ; les pieds
+  // (l'image suit déjà la liste) et ce qui ne se dessine pas ne comptent pas. « type » : bon nombre de panneaux, mais pas le bon type
+  function ecarts(parts, plan) {
+    const r = { nombre: [], type: [] }, L = {}, D = {}, seul = /^a\||^s\|(pied|pied-angle|connecteur-boule|support-penderie)$/;
+    for (const [o, src] of [[L, parts], [D, calc(plan)]]) for (const i in src) if (src[i] && !seul.test(i)) { const j = i.replace(/^(t\|\d+\|)trou$/, '$1').replace(/\|abîmé$/, '|'); o[j] = (o[j] || 0) + src[i]; }
+    const mur = i => i[0] === 'p' && !/\|(porte|plateau|tablette)[^|]*$/.test(i), groupe = i => i.split('|').slice(0, 4).join('|') + '|', tous = sorted([...new Set([...Object.keys(L), ...Object.keys(D)])]), vus = new Set();
+    for (const i of tous) { if (!mur(i)) { if ((L[i] || 0) !== (D[i] || 0)) r.nombre.push([i, L[i] || 0, D[i] || 0]); continue; }
+      const g = groupe(i); if (!vus.has(g)) { vus.add(g); const t = o => tous.filter(j => mur(j) && groupe(j) === g).reduce((a, j) => a + (o[j] || 0), 0); if (t(L) !== t(D)) r.nombre.push([g, t(L), t(D)]); }
+      if (i !== g && (L[i] || 0) !== (D[i] || 0)) r.type.push([i, L[i] || 0, D[i] || 0]); }
+    return r;
+  }
   const partsOf = p => p.fixe || (p.plan ? calc(p.plan) : {});
   // Les projets se servent dans l'ordre : le stock vu par un projet est ce que laissent les précédents
   function projectState(S, id) {
@@ -497,6 +508,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { places, dedans, ecart, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { places, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
