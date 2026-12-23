@@ -89,11 +89,19 @@ const Core = (() => {
       for (let i = 0, y = m; y <= b - m; y += st / 2, i++) for (let x = m + (i % 2) * st / 2; x <= a - m; x += st) { const s = x / a, t = y / b;
         d += `M${R(o[0] + (u[0] - o[0]) * s + (v[0] - o[0]) * t)} ${R(o[1] + (u[1] - o[1]) * s + (v[1] - o[1]) * t)}h.01`; }
       return `<path d="${d}" stroke="${dark ? '#dedcd6' : '#8f8c84'}" stroke-width="${R(Math.max(.7, st * dot * k))}"/>`; };
+    // panneau intérieur : une ligne de trous le long des quatre bords
+    const rim = (q, a, b, col, dot) => { const [o, u, , v] = q, st = k > 1.6 ? 1.9 : 3.6, m = 1.9; let d = '';
+      const pt = (x, y) => { const s = x / a, t = y / b; d += `M${R(o[0] + (u[0] - o[0]) * s + (v[0] - o[0]) * t)} ${R(o[1] + (u[1] - o[1]) * s + (v[1] - o[1]) * t)}h.01`; };
+      const nx = Math.round((a - 2 * m) / st), ny = Math.round((b - 2 * m) / st);
+      for (let i = 0; i <= nx; i++) for (const y of [m, b - m]) pt(m + i * (a - 2 * m) / nx, y);
+      for (let i = 1; i < ny; i++) for (const x of [m, a - m]) pt(x, m + i * (b - 2 * m) / ny);
+      return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#6f6c65'}" stroke-width="${R(Math.max(.6, st * dot * k))}"/>`; };
     const face = key => { if (!pl.faces[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = pl.faces[key].split('|');
       const z = t === 'b' ? 1 : 0, pts = t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)]
         : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)];
       const q = quad(pts, col, t === 'h' ? .04 : t === 'v' ? .16 : z ? .1 : 0)
-        + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .27 : .42) : '');
+        + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .27 : .42)
+          : /^int/.test(v || '') ? rim(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .34 : .46) : '');
       if (t === 'h' || t === 'v') return q;
       if (z || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0); return q + `<circle cx="${R((m[0] + n[0]) / 2)}" cy="${R(m[1] + Math.min(7 * k, 16))}" r="${R(Math.min(2.2 * k, 5))}" fill="#6d7174" stroke="#fff" stroke-width=".8"/>`; };
