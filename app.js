@@ -285,6 +285,10 @@ document.addEventListener('change', e => {
   else if (d.b) { holdName(); const P = U.build.plan; d.b === 'D' ? P.D = +t.value : P[d.b][+d.i] = +t.value; render(); }
   else if (d.c === 'keep') { U.keep = t.checked; render(); } else if (d.c === 'trou') { U.pick.trou = t.checked; repick(); }
 });
+// Comme une app : ni pincement ni double-tap pour zoomer (Safari ignore le réglage de la page)
+for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && srv) sync(); });
 addEventListener('online', () => sync());
 render(); if (srv) sync();
