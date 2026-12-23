@@ -98,7 +98,7 @@ test('portes en verre', () => {
   for (const [w, h] of [[75, 50], [50, 50], [39.5, 50], [75, 35], [50, 35], [39.5, 35], [35, 35], [75, 25], [50, 25], [39.5, 25], [35, 25], [25, 25]]) assert.ok(ok(w, h), w + 'x' + h);
   for (const [w, h] of [[35, 50], [50, 39.5], [25, 35], [75, 17.5]]) assert.ok(!ok(w, h), w + 'x' + h);
   assert.ok(!ok(75, 35, 'b:0:0')); assert.equal(C.sizes('porte', C.VERRE).length, 12);
-  assert.equal(C.name('p|Verre|35|75|porte'), 'Porte en verre 35 × 75'); assert.equal(C.calc(P(75, 35))['p|Verre|35|75|porte'], 1); assert.equal(C.kind('porte'), 2);
+  assert.equal(C.name('p|Verre|35|75|porte'), 'Porte en verre 35 × 75'); assert.equal(C.calc(P(75, 35))['p|Verre|35|75|porte'], 1); assert.equal(C.kind('porte'), 3);
   assert.deepEqual(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: P(75, 35) }] }).projets[0].plan.faces, P(75, 35).faces);
 });
 test('grille officielle des panneaux (39 tailles) et des portes (10)', () => {
@@ -123,4 +123,13 @@ test('plateau de 35 posé devant dans une case de 50 (Bureau)', () => {
   assert.deepEqual([C.calc(a)[k], C.calc(a)['p|Blanc|50|75|plateau']], [1, undefined]); assert.deepEqual(C.suivre({ [k]: 1 }, plan({}), a), {});
   assert.ok(C.faceOk(a, 'p:1:2:0', 'plateau avant', 'Blanc')); assert.ok(!C.faceOk(a, 'p:0:2:0', 'plateau avant', 'Blanc')); assert.ok(!C.faceOk({ ...a, D: 35 }, 'p:1:2:0', 'plateau avant', 'Blanc'));
   assert.deepEqual(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: a }] }).projets[0].plan.faces, a.faces); assert.notEqual(C.draw(a, { w: 300, h: 200 }).svg, C.draw(plan({ 'p:1:2:0': 'Blanc|plateau' }), { w: 300, h: 200 }).svg);
+});
+test('tablettes intermédiaires : tailles du catalogue, métal et verre', () => {
+  assert.deepEqual(C.sizes('plateau'), ['35|39.5', '35|50', '35|75', '39.5|50', '50|50', '50|75']);
+  assert.deepEqual(C.sizes('tablette', 'Blanc'), ['25|75', '35|50', '35|75', '50|50', '50|75']); assert.deepEqual(C.sizes('tablette', C.VERRE), ['25|50', '25|75', '35|35', '35|39.5', '35|50', '35|75', '39.5|50', '50|50', '50|75']);
+  const P = (l, p, f = {}) => ({ cols: [l], rows: [35], D: p, off: {}, hide: [], faces: f }), ok = (l, p, c) => C.faceOk(P(l, p), 'p:0:0:1', 'tablette', c);
+  for (const [l, p, m, v] of [[75, 50, 1, 1], [75, 35, 1, 1], [75, 25, 1, 1], [50, 50, 1, 1], [50, 35, 1, 1], [50, 25, 0, 1], [39.5, 50, 0, 1], [39.5, 35, 0, 1], [35, 35, 0, 1], [35, 50, 0, 0], [35, 75, 0, 0]]) { assert.equal(ok(l, p, 'Blanc'), !!m, `métal ${l}x${p}`); assert.equal(ok(l, p, C.VERRE), !!v, `verre ${l}x${p}`); }
+  assert.ok(!C.faceOk(P(35, 50), 'p:0:0:0', 'plateau', 'Blanc')); assert.equal(C.name('p|Blanc|35|75|tablette'), 'Tablette 35 × 75, blanc'); assert.equal(C.name('p|Verre|35|75|tablette'), 'Tablette en verre 35 × 75');
+  const f = { 'p:0:0:0': 'Blanc|tablette', 'p:0:0:2': 'Verre|tablette' }, q = C.calc(P(75, 35, f)); assert.equal(q['p|Blanc|35|75|tablette'], 1); assert.equal(q['p|Verre|35|75|tablette'], 1);
+  assert.deepEqual(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: P(75, 35, f) }] }).projets[0].plan.faces, f); assert.ok(!/NaN|undefined/.test(C.draw(P(75, 35, f), { w: 300, h: 200 }).svg));
 });
