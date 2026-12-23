@@ -74,3 +74,7 @@ test('boules enlevées à la main', () => {
   assert.equal(C.calc({ ...p, hide: ['s:0:0:0'] })['s|pied'], a['s|pied'] - 1);
   assert.deepEqual(C.tidy({ libre: {}, meubles: [{ id: 'x', nom: 'x', parts: {}, plan: { ...p, hide: ['s:0:1:0'] } }], projets: [] }).meubles[0].plan.hide, ['s:0:1:0']);
 });
+test('fond de 35 posé en bas', () => {
+  const p = { cols: [75], rows: [50], D: 35, off: {}, hide: [], faces: { 'b:0:0': 'Blanc|bas' } };
+  assert.equal(C.calc(p)['p|Blanc|35|75|'], 1); assert.ok(C.faceOk(p, 'b:0:0', 'bas')); assert.ok(!C.faceOk({ ...p, rows: [35] }, 'b:0:0', 'bas')); assert.ok(!C.faceOk(p, 'h:0:0', 'bas'));
+});

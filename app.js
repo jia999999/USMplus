@@ -37,6 +37,10 @@ const FIXES = [
   // 3 : ordre voulu dans « Tous à la même échelle » ; un nom inconnu se place avant les deux derniers
   d => { const o = ['bureau', 'meuble tele', 'penderie double', 'penderie simple', 'console entree', 'petit meuble entree', 'console vinyle', 'meuble salon', 'table basse', 'casier canape', 'cache pot', 'salle de bain', 'meuble cave', '', 'plateau', 'cuisine'],
     n = m => { const i = o.indexOf(m.nom.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')); return i < 0 ? 13 : i; }; d.meubles.sort((a, b) => n(a) - n(b)); },
+  // 4 : Meuble Salon, fonds de 35 posés en bas de cases de 50 ; dessiné ici s'il ne l'était pas encore (la liste des pièces ne change pas)
+  d => d.meubles.filter(m => /^meuble salon$/i.test(m.nom.trim())).forEach(m => { const B = 'Blanc', p = m.plan;
+    if (!p) { m.plan = { cols: [75, 35, 75], rows: [50], D: 35, off: {}, hide: [], faces: Object.fromEntries([0, 1, 2].flatMap(c => [[`h:${c}:0`, B], [`h:${c}:1`, B], [`b:${c}:0`, B + '|bas']])) }; return; }
+    for (const [c, r] of C.cells(p)) { const k = `b:${c}:${r}`; if (C.faceOk(p, k, 'bas')) p.faces[k] = (p.faces[k] || B).split('|')[0] + '|bas'; } }),
 ];
 // À lancer sur des données à jour (après la synchronisation), pour ne pas créer deux versions différentes
 function migrate() { const n = S.maj || 0; if (n >= FIXES.length || !hasData()) return; FIXES.slice(n).forEach(f => f(S)); S.maj = FIXES.length; save(); if (!U.build && !sheetOpen()) render(); else U.stale = true; }
@@ -242,7 +246,7 @@ function vBuild() {
   <label class="f">Profondeur${sel('D', 0, P.D, 'Profondeur')}</label></div>
   <div class="sec"><div class="row"><h2>Case sélectionnée</h2><button class="btn" data-a="celloff">${off ? 'Ajouter' : 'Enlever'}</button></div>
   ${off ? '' : `<div class="sw">${Object.keys(C.COLORS).map(x => dot(x, B.col === x, 'bcol')).join('')}</div><p class="soft" style="margin:12px 0 0">Touche un côté pour poser un panneau ${esc(B.col.toLowerCase())}, puis encore pour changer de type : troué, intérieur, puis rien. ${C.faceOk(P, f.facade, 'porte') ? 'La façade a aussi la porte.' : 'Pas de porte à cette taille.'}</p>
-  <div class="three" style="margin-top:10px">${Object.entries(f).map(([k, key]) => { const v = P.faces[key], [bg, ink] = v ? C.COLORS[v.split('|')[0]] : ['none', 'inherit']; const non = !C.faceOk(P, key); return `<button class="chip${non && !v ? ' non' : ''}" data-a="face" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px">${lab[k]}${non && !v ? '<br><small>n’existe pas</small>' : ''}${v && v.includes('|') ? '<br>' + esc(v.split('|')[1]) : ''}</button>`; }).join('')}</div>`}</div>
+  <div class="three" style="margin-top:10px">${Object.entries(f).map(([k, key]) => { const v = P.faces[key], [bg, ink] = v ? C.COLORS[v.split('|')[0]] : ['none', 'inherit']; const non = !C.faceOk(P, key); return `<button class="chip${non && !v ? ' non' : ''}" data-a="face" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px">${lab[k]}${non && !v ? '<br><small>n’existe pas</small>' : ''}${v && v.includes('|') ? '<br>' + esc(v.split('|')[1].replace(/^bas$/, '35 cm, en bas')) : ''}</button>`; }).join('')}</div>`}</div>
   <button class="btn big dark" style="margin-top:24px" data-a="bsave">Enregistrer</button></div></div>`;
 }
 
@@ -352,7 +356,10 @@ const A = {
   // un appui sélectionne la case, un second l'enlève ; un appui sur une case vide la remet
   cell: v => { const B = U.build, same = B.cell.join(':') === v; B.cell = v.split(':').map(Number); if (same || B.plan.off[v]) return A.celloff(); render(); }, celloff: () => { const B = U.build, k = B.cell.join(':'); if (B.plan.off[k]) delete B.plan.off[k]; else if (C.cells(B.plan).length > 1) B.plan.off[k] = 1; else return toast('Il faut garder au moins une case.'); render(); },
   bcol: v => { U.build.col = v; render(); },
-  face: k => { const B = U.build, F = B.plan.faces, c = (F[k] || '').split('|')[0], door = /porte/.test(F[k] || ''), non = !C.faceOk(B.plan, k); if (non && !F[k]) return toast(noSize(B.plan, k)); if (non) delete F[k]; else if (!F[k] || c !== B.col) F[k] = B.col; else if (!/\|/.test(F[k]) && C.faceOk(B.plan, k, 'troué')) F[k] = B.col + '|troué'; else if (!/\|/.test(F[k]) || /trou/.test(F[k])) F[k] = B.col + '|intérieur'; else if (!door && C.faceOk(B.plan, k, 'porte')) F[k] = B.col + '|porte'; else delete F[k]; render(); },
+  face: k => { const B = U.build, F = B.plan.faces, c = (F[k] || '').split('|')[0], non = !C.faceOk(B.plan, k); if (non && !F[k]) return toast(noSize(B.plan, k)); const now = (F[k] || '').split('|')[1] || '';
+    // le fond posé en bas d'une case plus haute n'est proposé que sur un meuble qui en a déjà
+    const l = ['', ...(/\|bas"/.test(B.was) ? ['bas'] : []), 'troué', 'intérieur', 'porte'].filter(v => C.faceOk(B.plan, k, v)), n = l.indexOf(now);
+    if (!F[k] || (c !== B.col && !non)) F[k] = B.col + (now === 'bas' ? '|bas' : ''); else if (n < 0 || n === l.length - 1) delete F[k]; else F[k] = B.col + '|' + l[n + 1]; render(); },
   grow: v => { const P = U.build.plan, i = P[v].length; P[v].push(P[v][i - 1]);
     // la nouvelle rangée reprend les panneaux de la précédente
     for (const [k, f] of Object.entries(P.faces)) { const [t, a, b] = k.split(':').map((x, j) => j ? +x : x); if (v === 'rows') { if (t === 'h' ? b === i : b === i - 1) P.faces[`${t}:${a}:${b + 1}`] = f; } else if (t === 'v' ? a === i : a === i - 1) P.faces[`${t}:${a + 1}:${b}`] = f; } render(); },
