@@ -44,3 +44,7 @@ if (S) {
     const left = { ...S.libre }, c = C.clearOut(S.libre); assert.ok(c.list.length > 1); for (const i of c.list) for (const k in i.parts) assert.ok((left[k] -= i.parts[k]) >= 0, k);
   });
 }
+test('caissons à tiroirs reconnus par leur nom', () => {
+  assert.deepEqual(C.objet('Inos C4 (5) noir'), { type: 'tiroirs', n: 5, col: 'Noir' }); assert.equal(C.objet('Inos C4 gris clair').col, 'Gris clair'); assert.equal(C.objet('Chiffon'), null);
+  assert.ok(!/NaN|undefined/.test(C.drawObjet(C.objet('Inos C4 (5) noir'), { w: 150, h: 150 })));
+});

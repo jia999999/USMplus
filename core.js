@@ -181,6 +181,41 @@ const Core = (() => {
     return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: DEFS + s, pos: (vw, vh) => `translate(${R((vw - gw) / 2)} ${R(vh - pad - foot)})` };
   }
 
+  /* ---------- Objets « Autres » ----------
+     Caisson à tiroirs : 24 × 31 × 33,5 cm, tiroirs plats dans un cadre fin, encoche au milieu, deux rainures autour de la boîte */
+  const OBJ = { Noir: '#26282b', 'Gris clair': '#cbcdcb' };
+  function objet(name) {
+    const m = /^inos c4(?: \((\d+)\))? (noir|gris clair)$/i.exec(name.trim()); if (!m) return null;
+    const n = +(m[1] || 5); if (n !== 5 && n !== 10) return null;
+    return { type: 'tiroirs', n, col: /noir/i.test(m[2]) ? 'Noir' : 'Gris clair' };
+  }
+  function drawObjet(o, { w, h, pad = 6 }) {
+    const W = 24, H = 31, D = 33.5, dx = D * .37, dy = D * .27, q = .07, k = Math.min((w - 2 * pad) / (W + dx), (h - 2 * pad) / (H + dy + .8)), R = v => Math.round(v * 100) / 100, dark = o.col === 'Noir', hex = OBJ[o.col], u = 'o-' + (dark ? 'n' : 'g');
+    // (x, y, z) en cm : x à droite, y vers le haut, z vers le fond
+    const P = (x, y, z = 0) => { const t = z / D; return [(x + t * (dx + (W - x) * q)) * k, (-y - t * (dy + (H - y) * q)) * k]; }, pt = a => `${R(a[0])} ${R(a[1])}`, poly = l => 'M' + l.map(pt).join('L') + 'Z';
+    const lin = (id, x2, y2, ...s) => `<linearGradient id="${u}${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${s.map(([a, c]) => `<stop offset="${a}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+    const T = dark ? { top: ['#6b6e71', '#4b4e51'], side: ['#3c3f42', '#2a2c2f', '#1d1f21'], f: ['#37393c', '#2a2c2f', '#232527'], gap: '#08090a', line: '#0d0e0f', hi: ['#8b8e91', .55], lip: ['#7d8084', .5], hole: ['#050506', '#131415'] }
+      : { top: ['#efefed', '#e0e1df'], side: ['#b6b8b6', '#a8aaa8', '#9a9c9a'], f: ['#dbdcda', '#cfd0ce', '#c6c7c5'], gap: '#5c5e5c', line: '#7c7e7c', hi: ['#ffffff', .8], lip: ['#ffffff', .7], hole: ['#4a4d4b', '#6d716e'] };
+    const line = (a, b, c, wd, op = 1) => `<path d="M${pt(a)}L${pt(b)}" stroke="${c}" stroke-width="${R(Math.max(.35, wd * k))}"${op < 1 ? ` stroke-opacity="${op}"` : ''}/>`;
+    let s = `<defs>${lin('t', 1, .4, [0, T.top[0]], [1, T.top[1]])}${lin('s', 1, .25, [0, T.side[0]], [.55, T.side[1]], [1, T.side[2]])}${lin('f', .35, 1, [0, T.f[0]], [.5, T.f[1]], [1, T.f[2]])}${lin('h', 0, 1, [0, T.hole[0]], [1, T.hole[1]])}</defs>`;
+    const sol = poly([P(0, -.3), P(W, -.3), P(W, -.3, D), P(0, -.3, D)]);
+    s += Array.from({ length: 9 }, (_, i) => `<path d="${sol}" stroke="#17181a" stroke-opacity="${(.05 - i * .0045).toFixed(3)}" stroke-width="${R((.5 + i * .85) * k)}" stroke-linejoin="round"/>`).join('') + `<path d="${sol}" fill="#17181a" fill-opacity=".25"/>`;
+    s += `<path d="${poly([P(0, H), P(W, H), P(W, H, D), P(0, H, D)])}" fill="url(#${u}t)"/><path d="${poly([P(W, 0), P(W, H), P(W, H, D), P(W, 0, D)])}" fill="url(#${u}s)"/><path d="${poly([P(0, 0), P(W, 0), P(W, H), P(0, H)])}" fill="${hex}"/><path d="${poly([P(0, 0), P(W, 0), P(W, H), P(0, H)])}" fill="url(#${u}f)"/>`;
+    // rainures, sur le dessus et le côté
+    for (const z of [5.4, 28.4]) s += line(P(0, H, z + .28), P(W, H, z + .28), T.hi[0], .16, T.hi[1]) + line(P(W, H, z + .28), P(W, 0, z + .28), T.hi[0], .16, T.hi[1] * .5) + line(P(0, H, z), P(W, H, z), T.line, .38) + line(P(W, H, z), P(W, 0, z), T.line, .38);
+    // tiroirs dans leur cadre
+    const c = .75, g = o.n > 5 ? .22 : .3, ih = H - 2 * c, dh = (ih - g * (o.n + 1)) / o.n;
+    s += `<path d="${poly([P(c, c), P(W - c, c), P(W - c, H - c), P(c, H - c)])}" fill="${T.gap}"/>`;
+    for (let i = 0; i < o.n; i++) { const y0 = c + g + i * (dh + g), y1 = y0 + dh, x0 = c + g, x1 = W - c - g, m = W / 2, a = 2.35, b = 1.45, e = Math.min(1.75, dh * .42), v = .55;
+      // le bord du haut descend dans l'encoche, coins arrondis
+      const d = `M${pt(P(x0, y0))}L${pt(P(x0, y1))}L${pt(P(m - a - .25, y1))}Q${pt(P(m - a, y1))} ${pt(P(m - a + .12, y1 - .3))}L${pt(P(m - b - .15, y1 - e + v * .7))}Q${pt(P(m - b, y1 - e))} ${pt(P(m - b + v, y1 - e))}L${pt(P(m + b - v, y1 - e))}Q${pt(P(m + b, y1 - e))} ${pt(P(m + b + .15, y1 - e + v * .7))}L${pt(P(m + a - .12, y1 - .3))}Q${pt(P(m + a, y1))} ${pt(P(m + a + .25, y1))}L${pt(P(x1, y1))}L${pt(P(x1, y0))}Z`;
+      s += `<path d="${poly([P(m - a - .3, y1 + .05), P(m + a + .3, y1 + .05), P(m + a, y1 - e - .1), P(m - a, y1 - e - .1)])}" fill="url(#${u}h)"/><path d="${d}" fill="${hex}"/><path d="${d}" fill="url(#${u}f)"/>` + line(P(x0, y1 - .07), P(m - a - .2, y1 - .07), T.lip[0], .14, T.lip[1]) + line(P(m + a + .2, y1 - .07), P(x1, y1 - .07), T.lip[0], .14, T.lip[1]) + line(P(m - b + v, y1 - e - .06), P(m + b - v, y1 - e - .06), T.lip[0], .13, T.lip[1]); }
+    // arêtes : la lumière accroche le haut et l'angle
+    s += line(P(0, H), P(W, H), T.hi[0], .2, T.hi[1]) + line(P(W, H), P(W, 0), T.hi[0], .16, T.hi[1] * .7) + line(P(W, H), P(W, H, D), T.hi[0], .14, T.hi[1] * .6);
+    const gw = (W + dx) * k, gh = (H + dy) * k;
+    return `<g transform="translate(${R((w - gw) / 2)} ${R(h - pad - (h - 2 * pad - gh) / 2)})">${s}</g>`;
+  }
+
   // Manque pour une liste de pièces, avec un stock donné
   const lacking = (need, have) => { const o = {}; for (const i in need) { const m = need[i] - Math.max(0, have[i] || 0); if (m > 0) o[i] = m; } return o; };
   const partsOf = p => p.fixe || (p.plan ? calc(p.plan) : {});
@@ -300,6 +335,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { kind, tidy, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { objet, drawObjet, kind, tidy, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
