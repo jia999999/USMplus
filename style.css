@@ -63,7 +63,7 @@ body{max-width:none;padding-left:212px}
 main{max-width:1600px;margin:0 auto;padding:44px 48px 72px}
 h1{font-size:52px}h2{font-size:22px}
 #nav{left:0;top:0;bottom:0;transform:none;width:212px;max-width:none;padding:44px 16px 24px;display:flex;flex-direction:column;gap:6px}
-#nav::before{content:"USMplus";color:#fff;font-weight:800;font-size:24px;letter-spacing:-.02em;padding:0 18px 26px}
+#nav::before{content:"USM +";color:#fff;font-weight:800;font-size:24px;letter-spacing:-.02em;padding:0 18px 26px}
 #nav button{height:50px;padding:0 18px;text-align:left;font-size:17px;border-radius:25px}
 .duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:start;margin-top:26px}.g,.d{display:block}
 .g{position:sticky;top:32px}
