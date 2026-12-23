@@ -1,0 +1,7 @@
+node_modules/
+.wrangler/
+.dev.vars
+# données personnelles : jamais dans le dépôt
+*.xlsx
+inventaire*.json
+usmplus-20*.json

@@ -1,0 +1,15 @@
+name = "usmplus-api"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+workers_dev = true
+
+# Base de données : remplace l'identifiant par celui de ta base D1 « usmplus »
+[[d1_databases]]
+binding = "DB"
+database_name = "usmplus"
+database_id = "A_REMPLACER_PAR_L_ID_DE_TA_BASE"
+
+[vars]
+# Seul ce site peut utiliser la base
+ORIGINES = "https://jia999999.github.io"
+# Le mot de passe n'est pas ici : secret MOT_DE_PASSE dans Cloudflare
