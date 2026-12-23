@@ -24,7 +24,23 @@ static float tube(float t, float r) { return smax(r - .76f, .745f - t, .045f); }
 static int mat;   // 0 : chrome, 1 : plastique noir, 2 : acier zingué
 static float hexa(V p, float a) { float x = fabsf(p.x), z = fabsf(p.z); return mx(x, x * .5f + z * .8660254f) - a; }
 static float screw(float y, float r, float top) { float th = .198f + .0125f * sinf(y * 92); return smax(mx(r - th, r - .215f + mx(0, y - top + .07f) * 1.1f), y - top, .02f); }
+// distance 2D à un segment, et à un quadrilatère incliné
+static float seg(float x, float y, float ax, float ay, float bx, float by) { float px = x - ax, py = y - ay, dx = bx - ax, dy = by - ay, h = mx(0, mn(1, (px * dx + py * dy) / (dx * dx + dy * dy))); px -= dx * h; py -= dy * h; return sqrtf(px * px + py * py); }
+static float para(float x, float y, float cx, float cy, float a, float b, float sk) { x -= cx; y -= cy; x -= y * sk; float qx = fabsf(x) - a, qy = fabsf(y) - b; return sqrtf(mx(qx, 0) * mx(qx, 0) + mx(qy, 0) * mx(qy, 0)) + mn(mx(qx, qy), 0); }
 static float map(V p) {
+  if (scene == 6) {   // connecteur couché : manchon en acier satiné, capuchon à gauche, vis à droite
+    float x = p.x, r = sqrtf(p.y * p.y + p.z * p.z), a = atan2f(p.y - p.x * 0, p.z), sg = 1e3f;
+    float sl = smax(r - 1.0f, fabsf(x) - 2.05f, .03f); sl = smax(sl, .84f - r, .02f);   // manchon creux
+    static const float Q[8][2] = {{2.2f, .98f}, {1.25f, .86f}, {.42f, .60f}, {.30f, .78f}, {-.10f, .74f}, {-.98f, 1.02f}, {-1.20f, .92f}, {-2.2f, .92f}};
+    for (int i = 0; i < 7; i++) sg = mn(sg, seg(x, a, Q[i][0], Q[i][1], Q[i + 1][0], Q[i + 1][1]) - .021f);
+    float cut = mn(sg, mn(para(x, a, -.28f, .22f, .15f, .19f, .22f), para(x, a, .20f, -.12f, .15f, .19f, .22f)) - .02f);
+    cut = mn(cut, sqrtf((x - 1.12f) * (x - 1.12f) + (a - .02f) * (a - .02f)) - .125f);      // petit trou
+    float carve = mx(cut, .70f - r); inhole = 0;
+    float in = mx(r - .72f, fabsf(x) - 1.78f);
+    sl = smax(sl, -carve, .018f) * .8f;
+    float cap = smax(smax(r - .985f + .012f * cosf(a * 34) * ss(-2.2f, -2.35f, x), fabsf(x + 2.33f) - .27f, .12f), -1e3f, .01f) * .8f;
+    float th = .44f + .022f * sinf(x * 46), sc = smax(mx(r - th, r - .46f + mx(0, x - 2.62f) * 1.1f), x - 2.72f, .02f); sc = mx(sc, 1.f - x); sc = smax(sc, -mx(hexa(v(p.y, 0, p.z), .19f), 2.5f - x), .015f) * .7f;
+    float dk = mn(mn(cap, sc), in); mat = sl < dk ? 3 : 1; return mn(sl, dk); }
   if (scene >= 4) {   // 4 : pied, 5 : pied d'angle ; base évasée, écrou à six pans, vis
     p.y += .90f; float r = sqrtf(p.x * p.x + p.z * p.z), y = p.y, u = mx(0, mn(1, (y - .20f) / .42f));
     float prof = .985f - .60f * powf(u, .62f);                       // flanc concave
@@ -73,6 +89,11 @@ static V trace(V o, V d, int *hit) {
     if (!b) *hit = 1;
     int M = mat;
     V p = add(o, mul(d, t)), n = nrm(p); map(p); int in = inhole;
+    if (M == 3) {   // acier satiné : métal gris bleuté, reflet large
+      V L1 = norm(add(add(mul(R, -.25f), mul(Up, .80f)), mul(F, -.62f))), L2 = norm(add(mul(Up, -.55f), mul(F, -.6f)));
+      V r = add(d, mul(n, -2 * dot(n, d))); float s1 = powf(mx(0, dot(r, L1)), 7), s2 = powf(mx(0, dot(r, L2)), 5);
+      float o1 = mx(0, mn(1, map(add(p, mul(n, .07f))) / .045f)), g = .085f + .20f * mx(0, dot(n, L1)) + .52f * s1 + .13f * s2 + .012f * sinf(p.x * 210) * s1;
+      g *= .25f + .75f * o1; return add(col, v(g * .95f, g * .99f, g * 1.06f)); }
     if (M == 1) {   // plastique satiné : lumière diffuse douce et reflets étalés
       V L1 = norm(add(add(mul(R, -.55f), mul(Up, .75f)), mul(F, -.55f))), L2 = norm(add(add(mul(R, .9f), mul(Up, .25f)), mul(F, -.35f)));
       float c = mx(0, -dot(n, d)), fr = .04f + .5f * powf(1 - c, 4), up = .5f + .5f * dot(n, Up);
@@ -91,6 +112,7 @@ int main(int c, char **a) {
   else if (!strcmp(a[1], "poignee")) { scene = 3; eye = v(-.10f, .30f, 1.0f); half = 1.04f; }
   else if (!strcmp(a[1], "pied")) { scene = 4; eye = v(.32f, .27f, 1.0f); half = 1.17f; }
   else if (!strcmp(a[1], "pied-angle")) { scene = 5; eye = v(.32f, .27f, 1.0f); half = 1.17f; }
+  else if (!strcmp(a[1], "connecteur")) { scene = 6; eye = v(.30f, .17f, 1.0f); half = 1.42f; }
   else { scene = 2; eye = v(.0f, .32f, 1.0f); half = .76f; }
   F = mul(norm(eye), -1); R = norm(cross(F, v(0, 1, 0))); Up = cross(R, F);
   unsigned char *o = malloc(W * H * 4);
