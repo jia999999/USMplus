@@ -11,8 +11,8 @@ Le site est publié avec GitHub Pages par `.github/workflows/pages.yml` à chaqu
 
 ## Sauvegarde en ligne (Cloudflare)
 
-1. *Stockage et bases de données → D1 → Créer* : nom `usmplus`. Copier son identifiant dans `backend/wrangler.toml`.
-2. *Workers & Pages → Créer → Importer un dépôt* : ce dépôt, nom `usmplus-api`, répertoire racine `backend`, commande `npx wrangler deploy`.
+1. *Stockage et bases de données → D1 → Créer* : nom `usmplus`. Copier son identifiant dans `wrangler.toml`.
+2. *Workers & Pages → Créer → Importer un dépôt* : ce dépôt, nom `usmplus-api`, répertoire racine `/`, commande `npx wrangler deploy`.
 3. Dans le Worker, *Paramètres → Variables et secrets* : secret `MOT_DE_PASSE`, quatre ou cinq mots.
 4. Dans l'app, *Réglages → Sauvegarde en ligne* : saisir le mot de passe.
 

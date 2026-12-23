@@ -3,7 +3,7 @@ name: Publier l'app
 on:
   push:
     branches: [main]
-    paths-ignore: ["backend/**", "README.md"]
+    paths-ignore: ["backend/**", "wrangler.toml", "README.md"]
   workflow_dispatch:
 
 permissions:
