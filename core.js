@@ -102,7 +102,7 @@ const Core = (() => {
     const back = (pts, hex, shades, op) => { const ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`, d = path(pts);
       return `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op) + (k > .9 ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : ''); };
     // tôle vue du côté lisse : posée devant les tubes, encoche autour des boules de devant ; ses coins cachent une partie des boules du fond
-    const front = (pts, hex, shades, op, hid) => { const q = inset(pts, TW * .27), N = BW * .96, cw = (q[1][0] - q[0][0]) * (q[2][1] - q[1][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[1][0]) > 0;
+    const front = (pts, hex, shades, op, hid, [m, sx, sy]) => { const q = inset(pts, TW * m).map(p => [p[0] + sx * k, p[1] + sy * k]), N = BW * .96, cw = (q[1][0] - q[0][0]) * (q[2][1] - q[1][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[1][0]) > 0;
       const go = (a, b, o) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (b[0] - a[0]) / l, y = (b[1] - a[1]) / l, ex = a[0] - o[0], ey = a[1] - o[1], h = ex * x + ey * y, s = Math.min(l * .45, -h + Math.sqrt(Math.max(0, h * h - ex * ex - ey * ey + N * N))); return [a[0] + x * s, a[1] + y * s]; }, turn = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, s = Math.min(l * .3, TW * .45); return [a[0] + (b[0] - a[0]) / l * s, a[1] + (b[1] - a[1]) / l * s]; };
       const e = q.map((a, i) => [hid.includes(i) ? turn(a, q[(i + 1) % 4]) : go(a, q[(i + 1) % 4], pts[i]), hid.includes((i + 1) % 4) ? turn(q[(i + 1) % 4], a) : go(q[(i + 1) % 4], a, pts[(i + 1) % 4])]), f = p => `${sh(p[0])} ${sh(p[1])}`, dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
       const cut = q.map((a, i) => { const u = dir(a, q[(i + 1) % 4]), v = dir(a, q[(i + 3) % 4]); return u[0] * v[0] + u[1] * v[1] > .3 ? BW * .12 : 0; });
@@ -131,7 +131,7 @@ const Core = (() => {
       return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#6f6c65'}" stroke-width="${R(Math.max(.6, st * dot * k))}"/>`; };
     const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const pts = corners(key);
-      const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [])
+      const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0])   // surélevée de 3 mm vers l'extérieur
         + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .27 : .42)
           : /^int/.test(v || '') ? rim(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .34 : .46) : '');
       if (t !== 'f' || !/porte/.test(v || '')) return q;
