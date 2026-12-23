@@ -50,9 +50,9 @@ test('caissons à tiroirs reconnus par leur nom', () => {
 });
 test('tailles de panneaux et de portes', () => {
   const p = C.sizes(), d = C.sizes('porte');
-  assert.equal(p.length, 41); assert.equal(new Set(p.map(x => x.split('|').sort().join())).size, 41);
+  assert.equal(p.length, 39); assert.equal(new Set(p.map(x => x.split('|').sort().join())).size, 39);
   for (const x of ['20|25', '20|75', '25|27.5', '27.5|75', '10|25', '50|75']) assert.ok(p.includes(x), x);
-  for (const x of ['75|75', '10|10', '15|17.5', '17.5|20', '20|20', '17.5|27.5']) assert.ok(!p.includes(x), x);
+  for (const x of ['75|75', '20|27.5', '27.5|27.5', '10|10', '15|17.5', '17.5|20', '20|20', '17.5|27.5']) assert.ok(!p.includes(x), x);
   assert.deepEqual(d, ['17.5|50', '17.5|75', '25|50', '25|75', '35|35', '35|39.5', '35|50', '35|75', '39.5|50', '39.5|75']);
   assert.equal(C.sizes('plateau').length, 6); assert.ok(C.sizes('plateau').every(x => p.includes(x)));
   assert.equal(C.sizes('troué').length, 9); assert.ok(C.sizes('troué').every(x => p.includes(x)));
@@ -100,4 +100,10 @@ test('portes en verre', () => {
   assert.ok(!ok(75, 35, 'b:0:0')); assert.equal(C.sizes('porte', C.VERRE).length, 12);
   assert.equal(C.name('p|Verre|35|75|porte'), 'Porte en verre 35 × 75'); assert.equal(C.calc(P(75, 35))['p|Verre|35|75|porte'], 1); assert.equal(C.kind('porte'), 2);
   assert.deepEqual(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: P(75, 35) }] }).projets[0].plan.faces, P(75, 35).faces);
+});
+test('grille officielle des panneaux (39 tailles) et des portes (10)', () => {
+  const tout = [10, 15, 17.5, 20, 25, 27.5, 35, 39.5, 50, 75], cinq = [25, 35, 39.5, 50, 75], G = { 10: cinq, 15: cinq, 17.5: cinq, 20: cinq, 27.5: cinq, 25: tout, 35: tout, 39.5: tout, 50: tout, 75: tout.filter(x => x !== 75) };
+  for (const h of tout) for (const l of tout) assert.equal(C.panelOk(l, h), G[h].includes(l), `${l} x ${h}`);
+  assert.equal(C.sizes('').length, 39); const D = { 17.5: [50, 75], 25: [50, 75], 35: [35, 39.5, 50, 75], 39.5: [50, 75] };
+  for (const h of tout) for (const l of tout) assert.equal(C.doorOk(l, h), (D[h] || []).includes(l), `porte ${l} x ${h}`);
 });

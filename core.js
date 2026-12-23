@@ -18,7 +18,7 @@ const Core = (() => {
   /* Tailles qui existent (cm). Panneaux : pas de petits formats entre 10, 15 et 17,5, ni de 75 × 75 ; 20 et 27,5 sont rares, à partir de 25 en face.
      Portes : largeur × hauteur, jamais plus hautes que larges. */
   const COTES = [10, 15, 17.5, 20, 25, 27.5, 35, 39.5, 50, 75], PORTES = { 35: [35], 39.5: [35], 50: [17.5, 25, 35, 39.5], 75: [17.5, 25, 35, 39.5] };
-  const panelOk = (x, y) => { const [a, b] = [+x, +y].sort((m, n) => m - n); return COTES.includes(a) && COTES.includes(b) && b >= 25 && a < 75 && !(b === 27.5 && a < 20); };
+  const panelOk = (x, y) => { const [a, b] = [+x, +y].sort((m, n) => m - n); return COTES.includes(a) && COTES.includes(b) && b >= 25 && a < 75 && !(b === 27.5 && a !== 25); };
   const doorOk = (w, h) => (PORTES[w] || []).includes(+h);
   // plateaux : les coulissants du catalogue USM (la tablette fixe est une autre pièce)
   const PLATEAUX = ['35|39.5', '35|50', '35|75', '39.5|50', '50|50', '50|75'];
