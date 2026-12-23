@@ -192,7 +192,7 @@ function vRecu() {
 
 /* ---------- Réglages ---------- */
 function sSettings() {
-  sheet(`<h2>Réglages</h2>${window.PREVIEW ? '<p>Version d’essai : les changements restent dans ce navigateur. La sauvegarde en ligne arrivera avec la version installée.</p>' : `<div class="sec"><h2>Sauvegarde en ligne</h2><p id="sync" class="soft">${srv ? esc(status || 'Connecté') : 'Non connectée : tes données sont seulement sur ce téléphone.'}</p>
+  sheet(`<h2>Réglages</h2><small>Version ${esc(window.VERSION || 'locale')}</small>${window.PREVIEW ? '<p>Version d’essai : les changements restent dans ce navigateur. La sauvegarde en ligne arrivera avec la version installée.</p>' : `<div class="sec"><h2>Sauvegarde en ligne</h2><p id="sync" class="soft">${srv ? esc(status || 'Connecté') : 'Non connectée : tes données sont seulement sur ce téléphone.'}</p>
   ${srv ? '<button class="btn" data-a="syncnow">Synchroniser</button> <button class="link" data-a="logout" style="margin-left:12px">Déconnecter</button>' : `<label class="f">Adresse du serveur<input type="url" id="surl" autocapitalize="off" value="${esc(window.API_URL || '')}" placeholder="https://usmplus-api….workers.dev"></label><label class="f">Mot de passe<input type="password" id="spass" autocomplete="current-password"></label><button class="btn big dark" style="margin-top:14px" data-a="login">Connecter</button>`}</div>`}
   <div class="sec"><h2>Mes données</h2><div class="chips"><button class="btn" data-a="import">Importer un fichier</button><button class="btn" data-a="export">${window.PREVIEW ? 'Copier mes données' : 'Exporter une sauvegarde'}</button></div></div>
   <div class="sec"><h2>Derniers changements</h2>${S.journal.slice(0, 15).map(j => `<div class="edit"><span>${esc(j.t)}</span><small>${esc(new Date(j.d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }))}</small></div>`).join('') || '<p class="soft">Rien pour l’instant.</p>'}</div>`);
@@ -292,5 +292,11 @@ document.addEventListener('dblclick', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && srv) sync(); });
 addEventListener('online', () => sync());
 render(); if (srv) sync();
-if ('serviceWorker' in navigator && !window.PREVIEW && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !window.PREVIEW && location.protocol === 'https:') {
+  // Nouvelle version : l'app se recharge toute seule, sauf si tu es en train de saisir quelque chose
+  const had = !!navigator.serviceWorker.controller; let fresh = false;
+  const go = () => { if (fresh && !U.build && !sheetOpen() && !U.tray.length) { fresh = false; location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; go(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => document.addEventListener('visibilitychange', () => { if (!document.hidden) { r.update().catch(() => {}); go(); } })).catch(() => {});
+}
 }
