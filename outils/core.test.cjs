@@ -89,7 +89,7 @@ test('panneaux en verre', () => {
   const p = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'b:0:0': 'Verre', 'v:0:0': 'Verre' } }; assert.equal(C.calc(p)['p|Verre|35|75|'], 1); assert.equal(C.calc(p)['p|Verre|35|35|'], 1);
   assert.ok(C.faceOk(p, 'b:0:0', '', C.VERRE)); assert.ok(!C.faceOk(p, 'b:0:0', 'troué', C.VERRE)); assert.ok(!C.faceOk({ ...p, rows: [17.5] }, 'b:0:0', '', C.VERRE));
   assert.deepEqual(C.tidy({ libre: { 'p|Verre|35|75|': 2 }, meubles: [{ id: 'x', nom: 'x', parts: {}, plan: p }], projets: [] }).meubles[0].plan.faces, p.faces);
-  const st = { 's|boule': 60, 't|350|': 40, 't|750|': 40, 'p|Noir|35|75|': 12, 'p|Noir|35|35|': 8 }, idees = x => C.suggest(x, {}).list;
-  const avec = idees({ ...st, 'p|Verre|35|75|': 20, 'p|Verre|35|35|': 20 }); assert.ok(avec.length); assert.ok(!JSON.stringify(avec).includes('Verre'));
+  const st = { 's|boule': 60, 's|pied': 20, 's|connecteur': 200, 't|350|': 40, 't|750|': 40, 'p|Noir|35|75|': 12, 'p|Noir|35|35|': 8 }, idees = x => C.suggest(x, {}).list.map(i => [i.plan, i.parts]);
+  const avec = idees({ ...st, 'p|Verre|35|75|': 20, 'p|Verre|35|35|': 20 }); assert.ok(avec.length); assert.deepEqual(avec, idees(st));
   assert.equal(C.tidy({ libre: { 'p|Verre|35|75|': 2 }, meubles: [], projets: [] }).libre['p|Verre|35|75|'], 2); assert.ok(C.sorted(['p|Verre|35|35|', 'p|Noir|35|75|', 'a|Chiffon'])[1].includes('Verre'));
 });
