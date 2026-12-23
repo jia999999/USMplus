@@ -74,7 +74,7 @@ const slots = (len, up) => [[62, 50], [len - 62, 50], ...(len >= 500 ? [[len / 2
 const bar = (len, w, n = 1, fendu) => `<span class="bar${n ? '' : ' none'}" style="width:${Math.round(len / 750 * w)}px">${fendu ? slots(len) : ''}</span>`;
 const pane = (id, k, txt = '', on) => { const p = C.parse(id), [bg, ink] = C.COLORS[p.col] || ['#ccc', '#17181a'];
   return `<span class="pl${/porte/.test(p.v) ? ' porte' : /trou/.test(p.v) ? ' trou' : /^int/.test(p.v) ? ' inter' : ''}${on ? ' on' : ''}" style="width:${Math.round(p.b * k)}px;height:${Math.round(p.a * k)}px;background-color:${bg};color:${ink}${/trou|^int/.test(p.v) ? `;--trou:${ink === '#ffffff' ? '#dedcd6' : '#8f8c84'}` : ''}">${/trou/.test(p.v) && txt !== '' ? `<span style="background:${bg}">${txt}</span>` : txt}</span>`; };
-const objet = (id, w, h, pad) => { const o = id[0] === 'a' && C.objet(id.slice(2)); return o ? `<svg class="obj" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none" aria-hidden="true">${C.drawObjet(o, { w, h, pad })}</svg>` : ''; };
+const objet = (id, w, h, pad, ech) => { const o = id[0] === 'a' && C.objet(id.slice(2)); return o ? `<svg class="obj" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none" aria-hidden="true">${C.drawObjet(o, { w, h, pad, ech })}</svg>` : ''; };
 const thumb = (id, w = 74) => { const p = C.parse(id); return p.fam === 'a' ? objet(id, w * .8, w * .8, 2) : p.fam === 't' ? bar(p.len, w, 1, p.v) : p.fam === 'p' ? pane(id, w / 85) : p.fam === 's' && p.name !== 'boule' ? `<span class="ic">${ICON[p.name] || ''}</span>` : p.fam === 's' ? '<span class="ball"></span>' : ''; };
 const feet = parts => [parts['s|pied'] || 0, parts['s|pied-angle'] || 0];
 const drawing = (plan, w, h, o = {}) => { const d = C.draw(plan, { w, h, ...o }); return `<svg class="dr" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g transform="${d.pos(w, h)}">${d.svg}</g></svg>`; };
@@ -105,7 +105,7 @@ function vPieces() {
     b += `<div class="sw"><button class="chip${U.col ? '' : ' on'}" data-a="col" data-v="" aria-pressed="${!U.col}">Tout</button>${cols.map(c => dot(c, U.col === c, 'col')).join('')}</div>`
       + `<small style="display:block;margin-top:14px">Dimensions en cm</small><div class="couls">` + cols.map(c => blk(c, vis.filter(i => C.parse(i).col === c))).join('') + '</div>';
   } else { const vu = by('a').filter(i => C.objet(i.slice(2)));
-    if (vu.length) b += `<div class="objs">${vu.map(i => `<button data-a="piece" data-v="${esc(i)}">${objet(i, 150, 150)}<span>${esc(C.name(i))}</span><strong>${nb(i)}</strong></button>`).join('')}</div>`;
+    if (vu.length) b += `<div class="objs">${vu.map(i => `<button data-a="piece" data-v="${esc(i)}">${objet(i, 150, 150, 6, true)}<span>${esc(C.name(i))}</span><strong>${nb(i)}</strong></button>`).join('')}</div>`;
     b += `<div class="list" style="margin-top:14px">${by('a').filter(i => !vu.includes(i)).map(i => `<button class="edit" style="border:0;border-bottom:1px solid var(--line);background:none;text-align:left;min-height:52px" data-a="piece" data-v="${esc(i)}"><span style="font-size:17px">${esc(C.name(i))}</span><strong style="font-size:22px">${nb(i)}</strong></button>`).join('')}</div>`; }
   return b;
 }
@@ -113,7 +113,7 @@ const dot = (c, on, a) => `<button class="dot${on ? ' on' : ''}" data-a="${a}" d
 function sPiece(id) {
   const w = C.where(S, id), pr = S.projets.map(p => [p.nom, C.partsOf(p)[id] || 0]).filter(x => x[1]);
   U.sheetQty = S.libre[id] || 0;
-  sheet(`<div class="row"><h2>${esc(C.name(id))}</h2>${id[0] === 'a' ? '' : thumb(id, 96)}</div>${objet(id, 230, 210).replace('class="obj"', 'class="obj big"')}
+  sheet(`<div class="row"><h2>${esc(C.name(id))}</h2>${id[0] === 'a' ? '' : thumb(id, 96)}</div>${objet(id, 230, C.objet(id.slice(2))?.n === 2 ? 160 : 210).replace('class="obj"', 'class="obj big"')}
   <div class="sec row"><span><b>Libres</b><br><small>${pl(C.total(S, id), 'pièce')} au total</small></span>${stepper('sheetQty', U.sheetQty)}</div>
   <button class="btn big dark" style="margin-top:14px" data-a="setfree" data-v="${esc(id)}">Enregistrer</button>
   ${w.length ? `<div class="sec"><h2>Dans tes meubles</h2>${w.map(x => `<div class="edit"><span>${esc(x[0])}</span><b>${x[1]}</b></div>`).join('')}</div>` : ''}

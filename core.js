@@ -186,11 +186,12 @@ const Core = (() => {
   const OBJ = { Noir: '#26282b', 'Gris clair': '#cbcdcb' };
   function objet(name) {
     const m = /^inos c4(?: \((\d+)\))? (noir|gris clair)$/i.exec(name.trim()); if (!m) return null;
-    const n = +(m[1] || 5); if (n !== 5 && n !== 10) return null;
+    const n = +(m[1] || 5); if (![2, 5, 10].includes(n)) return null;
     return { type: 'tiroirs', n, col: /noir/i.test(m[2]) ? 'Noir' : 'Gris clair' };
   }
-  function drawObjet(o, { w, h, pad = 6 }) {
-    const W = 24, H = 31, D = 33.5, dx = D * .37, dy = D * .27, q = .07, k = Math.min((w - 2 * pad) / (W + dx), (h - 2 * pad) / (H + dy + .8)), R = v => Math.round(v * 100) / 100, dark = o.col === 'Noir', hex = OBJ[o.col], u = 'o-' + (dark ? 'n' : 'g');
+  function drawObjet(o, { w, h, pad = 6, ech = false }) {
+    // le 2 tiroirs a les mêmes tiroirs que le 5, dans un caisson bas ; ech : tous à la même échelle, posés au même niveau
+    const W = 24, H = o.n === 2 ? 13.5 : 31, D = 33.5, HR = ech ? 31 : H, dx = D * .37, dy = D * .27, q = .07, k = Math.min((w - 2 * pad) / (W + dx), (h - 2 * pad) / (HR + dy + .8)), R = v => Math.round(v * 100) / 100, dark = o.col === 'Noir', hex = OBJ[o.col], u = 'o-' + (dark ? 'n' : 'g');
     // (x, y, z) en cm : x à droite, y vers le haut, z vers le fond
     const P = (x, y, z = 0) => { const t = z / D; return [(x + t * (dx + (W - x) * q)) * k, (-y - t * (dy + (H - y) * q)) * k]; }, pt = a => `${R(a[0])} ${R(a[1])}`, poly = l => 'M' + l.map(pt).join('L') + 'Z';
     const lin = (id, x2, y2, ...s) => `<linearGradient id="${u}${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${s.map(([a, c]) => `<stop offset="${a}" stop-color="${c}"/>`).join('')}</linearGradient>`;
@@ -212,7 +213,7 @@ const Core = (() => {
       s += `<path d="${poly([P(m - a - .3, y1 + .05), P(m + a + .3, y1 + .05), P(m + a, y1 - e - .1), P(m - a, y1 - e - .1)])}" fill="url(#${u}h)"/><path d="${d}" fill="${hex}"/><path d="${d}" fill="url(#${u}f)"/>` + line(P(x0, y1 - .07), P(m - a - .2, y1 - .07), T.lip[0], .14, T.lip[1]) + line(P(m + a + .2, y1 - .07), P(x1, y1 - .07), T.lip[0], .14, T.lip[1]) + line(P(m - b + v, y1 - e - .06), P(m + b - v, y1 - e - .06), T.lip[0], .13, T.lip[1]); }
     // arêtes : la lumière accroche le haut et l'angle
     s += line(P(0, H), P(W, H), T.hi[0], .2, T.hi[1]) + line(P(W, H), P(W, 0), T.hi[0], .16, T.hi[1] * .7) + line(P(W, H), P(W, H, D), T.hi[0], .14, T.hi[1] * .6);
-    const gw = (W + dx) * k, gh = (H + dy) * k;
+    const gw = (W + dx) * k, gh = (HR + dy) * k;
     return `<g transform="translate(${R((w - gw) / 2)} ${R(h - pad - (h - 2 * pad - gh) / 2)})">${s}</g>`;
   }
 
