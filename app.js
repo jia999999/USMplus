@@ -65,33 +65,6 @@ const pane = (id, k, txt = '', on) => { const p = C.parse(id), [bg, ink] = C.COL
 const thumb = (id, w = 74) => { const p = C.parse(id); return p.fam === 't' ? bar(p.len, w, 1, p.v) : p.fam === 'p' ? pane(id, w / 85) : p.fam === 's' && p.name !== 'boule' ? `<span class="ic">${ICON[p.name] || ''}</span>` : p.fam === 's' ? '<span class="ball"></span>' : ''; };
 const feet = parts => [parts['s|pied'] || 0, parts['s|pied-angle'] || 0];
 const drawing = (plan, w, h, o = {}) => { const d = C.draw(plan, { w, h, ...o }); return `<svg class="dr" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g transform="${d.pos(w, h)}">${d.svg}</g></svg>`; };
-// Rendu photo : le dessin simple s'affiche tout de suite, l'image calculée le remplace puis reste en mémoire sur le téléphone
-const PHOTO = (() => {
-  const done = new Map(), jobs = new Map(); let busy = false, db = null;
-  const hash = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
-  const img = (k, w, h) => `<img class="dr photo" src="${done.get(k)}" width="${w}" height="${h}" alt="">`;
-  const sharp = w => Math.min(w > 200 ? 2.5 : 3, Math.max(2, devicePixelRatio || 2));
-  const show = (plan, o, w, h, svg) => {
-    if (typeof Rendu3D === 'undefined' || !Rendu3D.ok()) return svg('');
-    const q = { ...o, dpr: sharp(w) }, { cols, rows, D, off, faces, hide } = plan, k = Rendu3D.VERSION + '-' + hash(JSON.stringify([cols, rows, D, off, faces, hide, q]));
-    if (done.has(k)) return img(k, w, h); jobs.set(k, { plan: JSON.parse(JSON.stringify(plan)), q, w, h }); return svg(` data-r="${k}"`); };
-  const put = (k, fade) => { const { w, h } = jobs.get(k) || {}; if (w) document.querySelectorAll(`[data-r="${k}"]`).forEach(e => { e.outerHTML = fade ? img(k, w, h).replace('photo', 'photo new') : img(k, w, h); }); };
-  async function run() {
-    if (busy || !db) return; busy = true;
-    try { for (let e; (e = document.querySelector('[data-r]'));) {
-      const k = e.dataset.r, j = jobs.get(k), r = j && await Rendu3D.render(j.plan, { ...j.q, lent: window.RENDU_LENT }, () => !document.querySelector(`[data-r="${k}"]`));
-      if (r) { done.set(k, URL.createObjectURL(r.blob)); put(k, true); try { db.transaction('img', 'readwrite').objectStore('img').put(r.blob, k); } catch {} }
-      else if (!Rendu3D.ok()) break; else document.querySelectorAll(`[data-r="${k}"]`).forEach(x => x.removeAttribute('data-r'));
-    } } catch (e) { console.warn(e); } busy = false; }
-  // Images déjà calculées lors des visites précédentes
-  const ready = v => { if (db) return; db = v || {}; document.querySelectorAll('[data-r]').forEach(e => { if (done.has(e.dataset.r)) put(e.dataset.r); }); run(); };
-  try { const q = indexedDB.open('usmplus-images', 1); setTimeout(ready, 2500); q.onupgradeneeded = () => q.result.createObjectStore('img'); q.onerror = () => ready();
-    q.onsuccess = () => { const s = q.result.transaction('img', 'readwrite').objectStore('img'), a = s.getAllKeys(), b = s.getAll(); b.onerror = () => ready(q.result);
-      b.onsuccess = () => { const old = a.result.length > 400; a.result.forEach((k, i) => old || !k.startsWith(Rendu3D.VERSION + '-') ? s.delete(k) : done.set(k, URL.createObjectURL(b.result[i]))); ready(q.result); }; };
-  } catch { setTimeout(ready, 0); }
-  return { show, run };
-})();
-const photo = (plan, w, h, o = {}) => PHOTO.show(plan, { w, h, pad: w < 200 ? 3 : 9, lack: o.lack, feet: o.feet }, w, h, a => drawing(plan, w, h, o).replace('<svg', '<svg' + a));
 const HERO = '<img src="chrome-angle.webp?v=3" width="166" height="190" alt="">';
 
 /* ---------- Pièces ---------- */
@@ -143,10 +116,10 @@ function vMeubles() {
   const m = S.meubles.find(x => x.id === U.m) || S.meubles[0];
   let b = `<div class="row"><h1>Meubles</h1><b>${pl(S.meubles.length, 'monté')}</b></div>`;
   if (!m) return b + `<div class="sec"><p>Aucun meuble pour l'instant. Quand tu montes un projet, il arrive ici.</p></div>`;
-  b += m.plan ? photo(m.plan, 350, 250, { feet: feet(m.parts) }) : `<div style="padding:30px 0 10px"><div class="ghost" style="width:100%;height:150px;font-size:16px"><span style="text-align:center">Je ne connais pas encore sa forme<br><button class="btn" style="margin-top:12px" data-a="shape" data-v="${m.id}">Dessiner ce meuble</button></span></div></div>`;
+  b += m.plan ? drawing(m.plan, 350, 250, { feet: feet(m.parts) }) : `<div style="padding:30px 0 10px"><div class="ghost" style="width:100%;height:150px;font-size:16px"><span style="text-align:center">Je ne connais pas encore sa forme<br><button class="btn" style="margin-top:12px" data-a="shape" data-v="${m.id}">Dessiner ce meuble</button></span></div></div>`;
   b += `<div class="row" style="margin-top:8px"><div><h2 style="font-size:26px;font-weight:800;overflow-wrap:anywhere">${esc(m.nom)}</h2><div class="soft">${m.plan ? dimTxt(m.plan) : pl(C.sum(m.parts), 'pièce')}</div></div><div class="row" style="gap:6px;flex:none"><button class="btn" data-a="medit" data-v="${m.id}">Modifier</button></div></div>
   <div class="sec" style="margin-top:14px">${composition(m.parts)}</div><button class="btn big" style="margin-top:18px" data-a="demonter" data-v="${m.id}">Démonter</button>
-  <div class="scene"><h2>Tous à la même échelle</h2><div class="shelf">${S.meubles.map(x => { let art, w = 70; if (x.plan) { const d = C.draw(x.plan, { w: 9999, h: 9999, max: 1, pad: 4, feet: feet(x.parts) }); const gw = Math.ceil(d.gw), gh = Math.ceil(d.gh), o = { scale: .84, feet: feet(x.parts) }, f = Rendu3D.frame(x.plan, o); w = f.w; art = PHOTO.show(x.plan, o, f.w, f.h, a => `<svg${a} width="${f.w}" height="${f.h}" viewBox="0 0 ${gw} ${gh}" preserveAspectRatio="xMidYMax" aria-hidden="true"><g transform="${d.pos(gw, gh)}">${d.svg}</g></svg>`); } else art = '<div class="ghost">?</div>';
+  <div class="scene"><h2>Tous à la même échelle</h2><div class="shelf">${S.meubles.map(x => { let art, w = 70; if (x.plan) { const d = C.draw(x.plan, { w: 9999, h: 9999, max: 1, pad: 4, feet: feet(x.parts) }); w = Math.ceil(d.gw); const h = Math.ceil(d.gh); art = `<svg width="${w}" height="${h}" aria-hidden="true"><g transform="${d.pos(w, h)}">${d.svg}</g></svg>`; } else art = '<div class="ghost">?</div>';
     return `<button data-a="m" data-v="${x.id}" aria-pressed="${x.id === m.id}">${art}<span style="width:${Math.max(63, Math.min(w, 330))}px">${x.id === m.id ? `<u>${esc(x.nom)}</u>` : esc(x.nom)}</span></button>`; }).join('')}</div></div>`;
   return b;
 }
@@ -165,12 +138,12 @@ function sParts(title, kind) {
 function vProjets() {
   if (U.build) return vBuild();
   if (U.p) { const p = S.projets.find(x => x.id === U.p); if (p) return vProjet(p); U.p = null; }
-  const rows = S.projets.map(p => { const st = C.projectState(S, p.id), n = C.sum(st.lack); return `<button class="item" data-a="p" data-v="${p.id}">${p.plan ? photo(p.plan, 96, 70, { edge: .8, feet: feet(st.need) }) : '<div class="ghost" style="width:90px">?</div>'}<span><b>${esc(p.nom)}</b><span class="soft">${pl(C.sum(st.need), 'pièce')}</span></span><span style="font-weight:700;text-align:right" class="${n ? 'bad' : ''}">${n ? 'Manque ' + n : 'Complet'}</span></button>`; }).join('');
+  const rows = S.projets.map(p => { const st = C.projectState(S, p.id), n = C.sum(st.lack); return `<button class="item" data-a="p" data-v="${p.id}">${p.plan ? drawing(p.plan, 96, 70, { edge: .8, feet: feet(st.need) }) : '<div class="ghost" style="width:90px">?</div>'}<span><b>${esc(p.nom)}</b><span class="soft">${pl(C.sum(st.need), 'pièce')}</span></span><span style="font-weight:700;text-align:right" class="${n ? 'bad' : ''}">${n ? 'Manque ' + n : 'Complet'}</span></button>`; }).join('');
   const have = {}; for (const i in S.libre) have[i] = S.libre[i];
   const res = U.keep ? S.projets.reduce((a, p) => C.add(a, C.partsOf(p)), {}) : {}, id = C.ideas(have, { reserve: res }); U.ideas = id;
   return `<div class="row"><h1>Projets</h1><button class="btn dark" data-a="new">+ Nouveau</button></div><div class="list" style="margin-top:12px">${rows || '<p>Aucun projet. Crée le premier avec « Nouveau ».</p>'}</div>${S.projets.length > 1 ? '<small style="display:block;margin-top:8px">Le stock est réservé dans cet ordre : le premier projet se sert d’abord.</small>' : ''}
   <div class="scene"><h2>Que monter avec mon stock ?</h2><label class="ck"><input type="checkbox" data-c="keep" ${U.keep ? 'checked' : ''}><span>Garder de côté les pièces de mes projets</span></label>
-  <div class="cards">${id.map((x, i) => `<button class="card" data-a="idea" data-v="${i}" style="background:var(--bg);border-color:var(--bg)">${photo(x.plan, 140, 96, { lack: tubeLack(x.lack), edge: .9, feet: [4, 0] })}<b>${dimTxt(x.plan)}</b><span class="${x.miss ? 'bad' : ''}">${x.miss ? 'Il manque ' + Object.entries(x.lack).map(([k, n]) => n + ' × ' + C.name(k).toLowerCase()).join(', ') : 'Faisable maintenant'}</span></button>`).join('') || '<p style="grid-column:1/-1">Pas assez de pièces libres pour une forme simple.</p>'}</div></div>`;
+  <div class="cards">${id.map((x, i) => `<button class="card" data-a="idea" data-v="${i}" style="background:var(--bg);border-color:var(--bg)">${drawing(x.plan, 140, 96, { lack: tubeLack(x.lack), edge: .9, feet: [4, 0] })}<b>${dimTxt(x.plan)}</b><span class="${x.miss ? 'bad' : ''}">${x.miss ? 'Il manque ' + Object.entries(x.lack).map(([k, n]) => n + ' × ' + C.name(k).toLowerCase()).join(', ') : 'Faisable maintenant'}</span></button>`).join('') || '<p style="grid-column:1/-1">Pas assez de pièces libres pour une forme simple.</p>'}</div></div>`;
 }
 const tubeLack = l => { const o = {}; for (const i in l) { const p = C.parse(i); if (p.fam === 't' && !p.v) o[p.len] = l[i]; } return o; };
 function vProjet(p) {
@@ -178,7 +151,7 @@ function vProjet(p) {
   const pip = (i, ko) => { const q = C.parse(i); return q.fam === 't' ? `<span class="${ko ? 'ko' : ''}" style="height:${Math.round(q.len / 750 * 105)}px">${q.v ? slots(q.len, 1) : ''}</span>` : q.fam === 'p' ? `<span class="${ko ? 'ko' : ''}" style="width:${Math.round(q.b * .55)}px;height:${Math.round(q.a * .55)}px;background:${C.COLORS[q.col]?.[0]};box-shadow:${ko ? 'none' : 'inset 0 0 0 1px rgba(23,24,26,.2)'}"></span>` : i === 's|connecteur' && !ko ? '<span class="cn"></span>' : /^s.pied/.test(i) && !ko ? `<span class="pd${i === 's|pied' ? '' : ' angle'}"></span>` : `<span class="bl ${ko ? 'ko' : ''}"></span>`; };
   const cand = S.meubles.map(m => ({ m, g: miss0.map(i => [i, Math.min(m.parts[i] || 0, st.lack0[i])]).filter(x => x[1]) })).filter(x => x.g.length || (p.demonte || []).includes(x.m.id)).sort((a, b) => b.g.reduce((s, x) => s + x[1], 0) - a.g.reduce((s, x) => s + x[1], 0)).slice(0, 8);
   const ok = C.clean(C.sorted(Object.keys(st.need)).reduce((o, i) => (o[i] = st.need[i] - (st.lack[i] || 0), o), {})), k = S.projets.indexOf(p);
-  return `<button class="link" data-a="p" data-v="" style="margin-top:-12px">‹ Projets</button><h1>${esc(p.nom)}</h1>${p.plan ? `<div class="soft" style="margin-top:4px">${dimTxt(p.plan)}</div>${photo(p.plan, 350, 240, { lack: tubeLack(st.lack), feet: feet(st.need) })}` : ''}
+  return `<button class="link" data-a="p" data-v="" style="margin-top:-12px">‹ Projets</button><h1>${esc(p.nom)}</h1>${p.plan ? `<div class="soft" style="margin-top:4px">${dimTxt(p.plan)}</div>${drawing(p.plan, 350, 240, { lack: tubeLack(st.lack), feet: feet(st.need) })}` : ''}
   <div class="row wrap" style="margin-top:12px;gap:8px;justify-content:flex-start"><button class="btn" data-a="shape-p" data-v="${p.id}">${p.plan ? 'Modifier le dessin' : 'Dessiner'}</button><button class="btn" data-a="pedit" data-v="${p.id}">Modifier les pièces</button></div>
   <div class="sec"><h2 class="${n ? 'bad' : ''}" style="font-size:26px;font-weight:800">${!C.sum(st.need) ? 'Aucune pièce' : n ? `Il manque ${pl(n, 'pièce')}` : 'Tu peux le monter'}</h2>${st.before.length && n ? `<small>En réservant d'abord les pièces de ${esc(st.before.join(' et de '))}.</small>` : ''}</div>
   ${ids.map(i => { const need = st.need[i], ko = st.lack[i], big = need > 24; return `<div class="need"><div class="pips">${big ? pip(i, 1) : Array.from({ length: need }, (_, j) => pip(i, j >= need - ko)).join('')}</div><div>${esc(C.name(i))}<small class="bad">il en manque ${ko} sur ${need}</small></div></div>`; }).join('')}
@@ -244,7 +217,7 @@ const VIEWS = { pieces: vPieces, meubles: vMeubles, projets: vProjets, recu: vRe
 function render(top) {
   const y = scrollY; $('#view').innerHTML = VIEWS[U.tab]();
   $('#nav').innerHTML = [['pieces', 'Pièces'], ['meubles', 'Meubles'], ['projets', 'Projets'], ['recu', '+ Reçu']].map(([k, t]) => `<button data-a="tab" data-v="${k}" class="${U.tab === k ? 'on' : ''}"${U.tab === k ? ' aria-current="page"' : ''}>${t}</button>`).join('');
-  scrollTo(0, top ? 0 : y); PHOTO.run();
+  scrollTo(0, top ? 0 : y);
 }
 const sheetOpen = () => !$('#sheet').hidden;
 function sheet(h) { const s = $('#sheet'), y = s.hidden ? 0 : s.firstChild.scrollTop; s.innerHTML = `<div class="box" role="dialog" aria-modal="true"><div style="float:right;margin:-8px -10px 0 8px"><button class="icon" data-a="close" aria-label="Fermer">×</button></div>${h}</div>`; s.hidden = false; document.body.style.overflow = 'hidden'; s.firstChild.scrollTop = y; }

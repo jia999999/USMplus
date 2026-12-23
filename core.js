@@ -72,21 +72,32 @@ const Core = (() => {
   // tubes manquants : lesquels colorer en orange
   function badEdges(pl, lack) { const left = { ...lack }, bad = new Set(); for (const [key, len] of [...edges(pl)].reverse()) if (left[len] > 0) { left[len]--; bad.add(key); } return bad; }
   const FOOT = 0.936;   // largeur / hauteur de l'image du pied
+  // Ombres et reflets communs à tous les dessins
+  const grad = (id, x2, y2, ...st) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${st.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>`, INK = '#17181a';
+  const DEFS = '<defs>' + grad('u-haut', 1, .35, [0, '#fff', .3], [.45, '#fff', .05], [1, INK, .05]) + grad('u-face', .5, 1, [0, '#fff', .22], [.4, '#fff', 0], [1, INK, .08]) + grad('u-cote', .3, 1, [0, INK, .15], [1, INK, .27])
+    + grad('u-fond', 0, 1, [0, INK, .34], [.35, INK, .2], [1, INK, .13]) + grad('u-gauche', 1, 0, [0, INK, .1], [1, INK, .3]) + grad('u-bas', 0, 1, [0, INK, .24], [1, INK, .03]) + grad('u-coin', 1, 0, [0, INK, .16], [.22, INK, 0], [.8, INK, 0], [1, INK, .12])
+    + '<radialGradient id="u-boule" cx=".5" cy=".5" r=".5" fx=".33" fy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".2" stop-color="#f4f5f5"/><stop offset=".5" stop-color="#aeb2b5"/><stop offset=".8" stop-color="#53575b"/><stop offset=".92" stop-color="#8d9195"/><stop offset="1" stop-color="#35383b"/></radialGradient></defs>';
   function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na] = [0, 0] }) {
     const feet = nf + na;   // [pieds, pieds d'angle]
-    const { W, H } = dims(pl), ox1 = pl.D * .42, oy1 = pl.D * .3;
+    const { W, H } = dims(pl), ox1 = pl.D * .37, oy1 = pl.D * .27, q0 = pl.D / (pl.D + 2.2 * Math.max(W, H) + 120);   // q0 : la profondeur rapetisse, comme à l'œil
     const k = Math.min((w - 2 * pad) / (W + ox1), (h - 2 * pad) / (H + oy1 + (feet ? 3.9 : 0) || 1), max), foot = feet ? 3.9 * k : 0;
     const ox = ox1 * k, oy = oy1 * k, X = [0], Y = [0], R = n => Math.round(n * 10) / 10;
     pl.cols.forEach(c => X.push(X.at(-1) + c * k)); pl.rows.forEach(r => Y.push(Y.at(-1) - r * k));
-    const P = (x, l, z) => [X[x] + (z ? ox : 0), Y[l] - (z ? oy : 0)];
-    const bad = badEdges(pl, lack);
+    const P = (x, l, z) => { x = X[x]; l = Y[l]; return +z ? [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0] : [x, l]; };
+    const bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = pl.faces;
     const ends = key => { const [t, a, b, z] = key.split(':'); return t === 'w' ? [P(+a, b, +z), P(+a + 1, b, +z)] : t === 'd' ? [P(a, b, 0), P(a, b, 1)] : [P(a, b, +z), P(a, +b + 1, +z)]; };
-    const line = key => { const [p, q] = ends(key), d = `M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`, s = edge * Math.min(1.5, Math.max(.42, k / 2.3));
-      return bad.has(key) ? `<path d="${d}" stroke="#d63a0a" stroke-width="${R(6 * s)}"/>`
-        // chrome : bord sombre, corps gris, ombre puis reflet blanc décalé vers la lumière (en haut à gauche)
-        : `<path d="${d}" stroke="#222426" stroke-width="${R(6.2 * s)}"/><path d="${d}" stroke="#9a9ea1" stroke-width="${R(4.5 * s)}"/>${s > .7 ? `<path d="${d}" stroke="#3a3d40" stroke-width="${R(1.5 * s)}" transform="translate(${R(.7 * s)} ${R(.7 * s)})"/>` : ''}<path d="${d}" stroke="#fff" stroke-width="${R(1.6 * s)}" transform="translate(${R(-.7 * s)} ${R(-.7 * s)})"/>`; };
-    const quad = (pts, col, dark) => { const d = 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z', hex = (COLORS[col] || ['#ccc'])[0];
-      return `<path d="${d}" fill="${hex}" stroke="none"/>` + (dark ? `<path d="${d}" fill="#17181a" fill-opacity="${dark}" stroke="none"/>` : ''); };
+    // tube de 19 mm : bords sombres, corps clair, ligne d'ombre et reflet du côté de la lumière (en haut à gauche)
+    const TW = Math.max(1.9 * k, 1.5 * edge), BW = Math.max(1.3 * k, .95 * edge), sh = n => Math.round(n * 100) / 100;
+    const line = key => { let [p, q] = ends(key); const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; let nx = (q[1] - p[1]) / l, ny = -(q[0] - p[0]) / l; if (nx + ny > 0) { nx = -nx; ny = -ny; }
+      const t = TW * (key.endsWith(':1') && key[0] !== 'd' ? 1 - q0 : 1), d = `M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`, o = bad.has(key), c = o ? ['#7d2206', '#e2470f', '#a52e06', '#ffb48f'] : ['#43474a', '#c3c7ca', '#5f6468', '#fff'];
+      const S = (col, wd, off) => `<path d="${d}" stroke="${col}" stroke-width="${sh(wd * t)}"${off ? ` transform="translate(${sh(nx * off * t)} ${sh(ny * off * t)})"` : ''}/>`;
+      return S(c[0], 1) + S(c[1], t > 3 ? .8 : .62) + (t > 3 ? S(c[2], .2, -.17) : '') + S(c[3], t > 3 ? .26 : .3, .14); };
+    const ball = (x, l, z) => { const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<circle cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r)}" fill="url(#u-boule)"/>` + (!z && r > 3 ? `<circle cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r * .27)}" fill="#1b1d1f"/>` : ''); };
+    const path = pts => 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z';
+    const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l * d, (b[1] - a[1]) / l * d]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]); return [a[0] + u[0] + v[0], a[1] + u[1] + v[1]]; });
+    // tôle : la couleur, l'ombre portée des tubes le long des bords, puis la lumière
+    const quad = (pts, col, shades, op) => { const d = path(pts), hex = (COLORS[col] || ['#ccc'])[0];
+      return `<path d="${d}" fill="${hex}"/>` + shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('') + (k > 1 ? [[.62, .2], [.95, .1], [1.3, .05]].map(([i, a]) => `<path d="${path(inset(pts, i * TW))}" stroke="${INK}" stroke-opacity="${a}" stroke-width="${sh(TW * .4)}" stroke-linejoin="miter"/>`).join('') : ''); };
     // tôle perforée : points en quinconce, espacés en centimètres
     const holes = (q, a, b, col, dot) => { const [o, u, , v] = q, st = k > 1.6 ? 3.2 : 6, m = 2.2, dark = C2(col); let d = '';
       for (let i = 0, y = m; y <= b - m; y += st / 2, i++) for (let x = m + (i % 2) * st / 2; x <= a - m; x += st) { const s = x / a, t = y / b;
@@ -99,45 +110,40 @@ const Core = (() => {
       for (let i = 0; i <= nx; i++) for (const y of [m, b - m]) pt(m + i * (a - 2 * m) / nx, y);
       for (let i = 1; i < ny; i++) for (const x of [m, a - m]) pt(x, m + i * (b - 2 * m) / ny);
       return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#6f6c65'}" stroke-width="${R(Math.max(.6, st * dot * k))}"/>`; };
-    const face = key => { if (!pl.faces[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = pl.faces[key].split('|');
+    const face = (key, shades, op = 1) => { if (!has[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const z = t === 'b' ? 1 : 0, pts = t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)]
         : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)];
-      const q = quad(pts, col, t === 'h' ? .04 : t === 'v' ? .16 : z ? .1 : 0)
+      let q = quad(pts, col, shades, op)
         + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .27 : .42)
           : /^int/.test(v || '') ? rim(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .34 : .46) : '');
-      if (t === 'h' || t === 'v') return q;
-      if (z || !/porte/.test(v || '')) return q;
-      const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0); const S = Math.max(5.4 * k, 4.5), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 20) ;
-      return q + `<ellipse cx="${R(cx + S * .05)}" cy="${R(cy + S * .12)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="#17181a" fill-opacity=".28" stroke="none"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
+      if (t !== 'f' || !/porte/.test(v || '')) return q;
+      const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
+      // jeu autour de la porte
+      if (k > 1.2) { const e = 1.75 * k, b = P(x, y, 0); q += `<path d="${path([[b[0] + e, b[1] - e], [n[0] - e, b[1] - e], [n[0] - e, n[1] + e], [m[0] + e, m[1] + e]])}" stroke="${INK}" stroke-opacity=".34" stroke-width="${sh(Math.max(.5, .22 * k))}" stroke-linejoin="miter"/>`; }
+      return q + `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
     let s = '';
-    const flat = !pl.rows.length, has = pl.faces;
-    for (const [c, r] of cells(pl)) {
-      const f = facesOf(c, r), e = edgesOf(pl, c, r).map(x => x[0]);
-      if (flat) { s += face(f.bas) + e.map(line).join(''); continue; }
-      const back = e.filter(x => /^[wv]:.*:1$/.test(x)), front = e.filter(x => /^[wv]:.*:0$/.test(x)), depth = e.filter(x => x[0] === 'd');
-      s += back.map(line).join('') + face(f.fond) + face(f.gauche) + face(f.bas) + depth.filter(x => x !== `d:${c + 1}:${r + 1}` && x !== `d:${c}:${r + 1}`).map(line).join('')
-        + face(f.droite) + (has[f.droite] ? line(`v:${c + 1}:${r}:1`) : '') + face(f.haut) + depth.filter(x => x.endsWith(':' + (r + 1))).map(line).join('') + face(f.facade) + front.map(line).join('')
-        + (e.includes(`w:${c}:${r + 1}:1`) ? line(`w:${c}:${r + 1}:1`) : '');
-      // les tubes de la case (boules dessinées à la fin de la case pour cacher les extrémités)
+    for (const [c, r] of cs) {
+      const f = facesOf(c, r), e = new Set(edgesOf(pl, c, r).map(x => x[0])), L = (...a) => a.filter(x => e.has(x)).map(line).join('');
+      if (flat) { s += face(f.bas, ['haut']) + [...e].map(line).join('') + [[c, 1], [c + 1, 1], [c, 0], [c + 1, 0]].map(([x, z]) => ball(x, 0, z)).join(''); continue; }
+      const op = has[f.haut] ? 1 : .55, d = c + 1, u = r + 1;   // sans dessus, l'intérieur est plus clair
+      // l'intérieur, puis le côté droit et le dessus qui le cachent, puis la façade
+      s += face(f.fond, ['fond', 'coin'], op) + face(f.gauche, ['gauche'], op) + face(f.bas, ['bas'], op) + L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + ball(c, u, 1) + ball(d, u, 1) + ball(c, r, 1) + ball(d, r, 1) + L(`d:${c}:${r}`, `d:${d}:${r}`)
+        + face(f.droite, ['cote']) + (has[f.droite] ? L(`v:${d}:${r}:1`, `d:${d}:${r}`) + ball(d, r, 1) : '') + face(f.haut, ['haut']) + L(`w:${c}:${u}:1`) + ball(c, u, 1) + ball(d, u, 1) + L(`d:${c}:${u}`, `d:${d}:${u}`)
+        + face(f.facade, ['face']) + L(`v:${c}:${r}:0`, `v:${d}:${r}:0`, `w:${c}:${r}:0`, `w:${c}:${u}:0`) + ball(c, r, 0) + ball(d, r, 0) + ball(c, u, 0) + ball(d, u, 0);
     }
     // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
-    if (feet) { const b = []; for (const [c, r] of cells(pl)) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (!b.some(q => q[0] === x && q[1] === z)) b.push([x, z]);
+    const base = []; for (const [c, r] of cs) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (!base.some(q => q[0] === x && q[1] === z)) base.push([x, z]);
+    if (feet) {
       // devant : les deux bouts puis le milieu ; derrière : de droite à gauche (les plus visibles d'abord)
       const N = pl.cols.length, rank = ([x, z]) => z ? 100 - x : x === 0 ? 0 : x === N ? 1 : 2 + x;
       const fw = Math.max(4.4 * k, 4), fh = fw / FOOT;
-      s = b.sort((p, q) => rank(p) - rank(q)).slice(0, feet).map((q, i) => [...q, i >= nf]).sort((p, q) => q[1] - p[1]).map(([x, z, angle]) => { const [X0, Y0] = P(x, 0, z), w = angle ? fw * .644 : fw;
+      s = [...base].sort((p, q) => rank(p) - rank(q)).slice(0, feet).map((q, i) => [...q, i >= nf]).sort((p, q) => q[1] - p[1]).map(([x, z, angle]) => { const [X0, Y0] = P(x, 0, z), w = angle ? fw * .644 : fw;
         return `<image href="chrome-pied${angle ? '-angle' : ''}.webp" x="${R(X0 - w / 2)}" y="${R(Y0 + foot + fw * .06 - fh)}" width="${R(w)}" height="${R(angle ? fh * .957 : fh)}"/>`; }).join('') + s; }
-    const dots = new Set(); for (const [c, r] of cells(pl)) for (const x of [c, c + 1]) for (const l of flat ? [0] : [r, r + 1]) {
-      dots.add(P(x, l, 0).map(R).join(' '));
-      const right = x === pl.cols.length || !cells(pl).some(q => q[0] === x && (q[1] === l || q[1] === l - 1));
-      const top = !cells(pl).some(q => q[1] === l && (q[0] === x || q[0] === x - 1));
-      if (flat || right || top) dots.add(P(x, l, 1).map(R).join(' '));
-    }
-    const bd = [...dots].map(p => `M${p}h.01`).join(''), bs = edge * Math.min(1.5, Math.max(.45, k / 2.3));
-    const dot = (c, w, m) => `<path d="${bd}" stroke="${c}" stroke-width="${R(w * bs)}"${m ? ` transform="translate(${R(m * bs)} ${R(m * bs)})"` : ''}/>`;
-    s += dot('#1c1e20', 9.8) + dot('#b4b8ba', 7.9) + dot('#55595c', 6, .4) + (bs > .7 ? dot('#2a2c2e', 3.1, .9) : '') + dot('#fff', 2.8, -1.4);
-    const gw = (W * k + ox), gh = -Y.at(-1) + oy + foot;
-    return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: s, pos: (vw, vh) => `translate(${R((vw - gw) / 2)} ${R(vh - pad - foot)})` };
+    // ombre douce au sol, sous l'emprise du meuble
+    if (base.length) { const xs = base.map(q => q[0]), a = Math.min(...xs), b = Math.max(...xs), d = path([P(a, 0, 0), P(b, 0, 0), P(b, 0, 1), P(a, 0, 1)].map(p => [p[0], p[1] + foot + .6 * k]));
+      s = `<path d="${d}" fill="${INK}" fill-opacity=".15"/>` + Array.from({ length: 11 }, (_, i) => `<path d="${d}" stroke="${INK}" stroke-opacity="${(.034 - i * .0022).toFixed(3)}" stroke-width="${R((1 + i) * .95 * k)}"/>`).join('') + s; }
+    const gw = W * k + ox, gh = -Y.at(-1) + oy + foot;
+    return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: DEFS + s, pos: (vw, vh) => `translate(${R((vw - gw) / 2)} ${R(vh - pad - foot)})` };
   }
 
   // Manque pour une liste de pièces, avec un stock donné

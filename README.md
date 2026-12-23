@@ -22,3 +22,5 @@ Les 100 dernières versions sont conservées dans la base.
 
     node --test outils/core.test.cjs
     node --no-warnings --test backend/test/*.mjs
+
+`outils/rendu-photo/` : moteur de rendu photo 3D des meubles, mis de côté (l'app n'utilise que les schémas de `core.js`).
