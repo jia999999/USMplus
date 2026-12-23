@@ -77,7 +77,7 @@ const Core = (() => {
     const line = key => { const [p, q] = ends(key), d = `M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`, s = edge * Math.min(1.5, Math.max(.42, k / 2.3));
       return bad.has(key) ? `<path d="${d}" stroke="#d63a0a" stroke-width="${R(6 * s)}"/>`
         // chrome : bord sombre, corps gris, ombre puis reflet blanc décalé vers la lumière (en haut à gauche)
-        : `<path d="${d}" stroke="#222426" stroke-width="${R(5.8 * s)}"/><path d="${d}" stroke="#9a9ea1" stroke-width="${R(4.2 * s)}"/>${s > .7 ? `<path d="${d}" stroke="#3a3d40" stroke-width="${R(1.5 * s)}" transform="translate(${R(.7 * s)} ${R(.7 * s)})"/>` : ''}<path d="${d}" stroke="#fff" stroke-width="${R(1.6 * s)}" transform="translate(${R(-.7 * s)} ${R(-.7 * s)})"/>`; };
+        : `<path d="${d}" stroke="#222426" stroke-width="${R(6.2 * s)}"/><path d="${d}" stroke="#9a9ea1" stroke-width="${R(4.5 * s)}"/>${s > .7 ? `<path d="${d}" stroke="#3a3d40" stroke-width="${R(1.5 * s)}" transform="translate(${R(.7 * s)} ${R(.7 * s)})"/>` : ''}<path d="${d}" stroke="#fff" stroke-width="${R(1.6 * s)}" transform="translate(${R(-.7 * s)} ${R(-.7 * s)})"/>`; };
     const quad = (pts, col, dark) => { const d = 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z', hex = (COLORS[col] || ['#ccc'])[0];
       return `<path d="${d}" fill="${hex}" stroke="none"/>` + (dark ? `<path d="${d}" fill="#17181a" fill-opacity="${dark}" stroke="none"/>` : ''); };
     const face = key => { if (!pl.faces[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = pl.faces[key].split('|');
@@ -105,7 +105,7 @@ const Core = (() => {
     }
     const bd = [...dots].map(p => `M${p}h.01`).join(''), bs = edge * Math.min(1.5, Math.max(.45, k / 2.3));
     const dot = (c, w, m) => `<path d="${bd}" stroke="${c}" stroke-width="${R(w * bs)}"${m ? ` transform="translate(${R(m * bs)} ${R(m * bs)})"` : ''}/>`;
-    s += dot('#1c1e20', 11.4) + dot('#b4b8ba', 9.2) + dot('#55595c', 7, .5) + (bs > .7 ? dot('#2a2c2e', 3.6, 1.1) : '') + dot('#fff', 3.2, -1.7);
+    s += dot('#1c1e20', 9.8) + dot('#b4b8ba', 7.9) + dot('#55595c', 6, .4) + (bs > .7 ? dot('#2a2c2e', 3.1, .9) : '') + dot('#fff', 2.8, -1.4);
     const gw = (W * k + ox), gh = -Y.at(-1) + oy;
     return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: s, pos: (vw, vh) => `translate(${R((vw - gw) / 2)} ${R(vh - pad)})` };
   }

@@ -19,10 +19,10 @@ static int scene;            // 0 : angle, 1 : boule seule, 2 : tube seul
 static int inhole;
 // t : position le long de l'axe, r : distance à l'axe
 static float hole(float t, float r) { float th = .265f + .02f * sinf(t * 62); float c = mx(r - th, .12f - t); float ch = mx(r - (.265f + (t - .90f) * 1.1f), .86f - t); return mn(c, ch); }
-// le tube vient directement contre la boule, avec une arête à peine adoucie
-static float tube(float t, float r) { return smax(r - .80f, .585f - t, .035f); }
+// proportions mesurées sur photo : tube = 76 % de la boule, arrêté un peu avant elle (petit creux, sans bague)
+static float tube(float t, float r) { return smax(r - .76f, .745f - t, .045f); }
 static float map(V p) {
-  if (scene == 2) return sqrtf(p.y * p.y + p.z * p.z) - .8f;
+  if (scene == 2) return sqrtf(p.y * p.y + p.z * p.z) - .76f;
   float rx = sqrtf(p.y * p.y + p.z * p.z), ry = sqrtf(p.x * p.x + p.z * p.z), rz = sqrtf(p.x * p.x + p.y * p.y);
   float d = sqrtf(dot(p, p)) - 1.0f, h = mn(hole(p.x, rx), hole(p.z, rz));
   if (scene == 1) h = mn(h, hole(p.y, ry));
@@ -59,7 +59,7 @@ int main(int c, char **a) {
   int W = atoi(a[2]), H = atoi(a[3]), S = 4; float half, cx = 0; V eye;
   if (!strcmp(a[1], "angle")) { scene = 0; eye = v(.80f, .52f, 1.0f); half = 1.86f; cx = -.43f; }
   else if (!strcmp(a[1], "boule")) { scene = 1; eye = v(1, .78f, 1.05f); half = 1.03f; }
-  else { scene = 2; eye = v(.0f, .32f, 1.0f); half = .8f; }
+  else { scene = 2; eye = v(.0f, .32f, 1.0f); half = .76f; }
   F = mul(norm(eye), -1); R = norm(cross(F, v(0, 1, 0))); Up = cross(R, F);
   unsigned char *o = malloc(W * H * 4);
   for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {

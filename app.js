@@ -53,7 +53,7 @@ const pane = (id, k, txt = '', on) => { const p = C.parse(id), [bg, ink] = C.COL
   return `<span class="pl${/porte/.test(p.v) ? ' porte' : /trou/.test(p.v) ? ' trou' : ''}${on ? ' on' : ''}" style="width:${Math.round(p.b * k)}px;height:${Math.round(p.a * k)}px;background:${bg};color:${ink}">${txt}</span>`; };
 const thumb = (id, w = 74) => { const p = C.parse(id); return p.fam === 't' ? bar(p.len, w, 1, p.v) : p.fam === 'p' ? pane(id, w / 85) : p.fam === 's' && p.name !== 'boule' ? `<span class="ic">${ICON[p.name] || ''}</span>` : p.fam === 's' ? '<span class="ball"></span>' : ''; };
 const drawing = (plan, w, h, o = {}) => { const d = C.draw(plan, { w, h, ...o }); return `<svg class="dr" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g transform="${d.pos(w, h)}">${d.svg}</g></svg>`; };
-const HERO = '<img src="chrome-angle.webp?v=2" width="166" height="190" alt="">';
+const HERO = '<img src="chrome-angle.webp?v=3" width="166" height="190" alt="">';
 
 /* ---------- Pièces ---------- */
 const known = () => C.sorted(new Set([...Object.keys(S.libre), ...S.meubles.flatMap(m => Object.keys(m.parts))]));
