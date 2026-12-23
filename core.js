@@ -74,8 +74,8 @@ const Core = (() => {
   const FOOT = 0.936;   // largeur / hauteur de l'image du pied
   // Ombres et reflets communs à tous les dessins
   const grad = (id, x2, y2, ...st) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${st.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>`, INK = '#17181a';
-  const DEFS = '<defs>' + grad('u-haut', 1, .35, [0, '#fff', .3], [.45, '#fff', .05], [1, INK, .05]) + grad('u-face', .5, 1, [0, '#fff', .22], [.4, '#fff', 0], [1, INK, .08]) + grad('u-cote', .3, 1, [0, INK, .15], [1, INK, .27])
-    + grad('u-fond', 0, 1, [0, INK, .34], [.35, INK, .2], [1, INK, .13]) + grad('u-gauche', 1, 0, [0, INK, .1], [1, INK, .3]) + grad('u-bas', 0, 1, [0, INK, .24], [1, INK, .03]) + grad('u-coin', 1, 0, [0, INK, .16], [.22, INK, 0], [.8, INK, 0], [1, INK, .12])
+  const DEFS = '<defs>' + grad('u-haut', 1, .5, [0, '#fff', .28], [.6, '#fff', 0], [1, INK, .03]) + grad('u-face', .3, 1, [0, '#fff', .12], [.5, '#fff', 0], [1, INK, .035]) + grad('u-cote', 0, 1, [0, INK, .13], [1, INK, .19])
+    + grad('u-fond', 0, 1, [0, INK, .26], [.4, INK, .15], [1, INK, .1]) + grad('u-gauche', 1, 0, [0, INK, .09], [1, INK, .22]) + grad('u-bas', 0, 1, [0, INK, .15], [1, INK, .02])
     + '<radialGradient id="u-boule" cx=".5" cy=".5" r=".5" fx=".33" fy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".2" stop-color="#f4f5f5"/><stop offset=".5" stop-color="#aeb2b5"/><stop offset=".8" stop-color="#53575b"/><stop offset=".92" stop-color="#8d9195"/><stop offset="1" stop-color="#35383b"/></radialGradient></defs>';
   function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na] = [0, 0] }) {
     const feet = nf + na;   // [pieds, pieds d'angle]
@@ -95,9 +95,14 @@ const Core = (() => {
     const ball = (x, l, z) => { const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<circle cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r)}" fill="url(#u-boule)"/>` + (!z && r > 3 ? `<circle cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r * .27)}" fill="#1b1d1f"/>` : ''); };
     const path = pts => 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z';
     const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l * d, (b[1] - a[1]) / l * d]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]); return [a[0] + u[0] + v[0], a[1] + u[1] + v[1]]; });
-    // tôle : la couleur, l'ombre portée des tubes le long des bords, puis la lumière
-    const quad = (pts, col, shades, op) => { const d = path(pts), hex = (COLORS[col] || ['#ccc'])[0];
-      return `<path d="${d}" fill="${hex}"/>` + shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('') + (k > 1 ? [[.62, .2], [.95, .1], [1.3, .05]].map(([i, a]) => `<path d="${path(inset(pts, i * TW))}" stroke="${INK}" stroke-opacity="${a}" stroke-width="${sh(TW * .4)}" stroke-linejoin="miter"/>`).join('') : ''); };
+    // tôle : sa face lisse arrive presque à fleur du tube (dessus, côtés, portes, fonds de case) ;
+    // le creux du pli ne se voit que de l'intérieur, sur les parois
+    const quad = (pts, col, shades, op, fold) => { const d = path(inset(pts, TW * .37)), hex = (COLORS[col] || ['#ccc'])[0], ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`;
+      return `<path d="${d}" fill="${hex}"/>` + shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('')
+        + (k > .9 ? ln(.38, INK, .5, .09) + (fold ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : '') : ''); };
+    const plain = key => { if (!has[key]) return ''; return `<path d="${path(corners(key))}" fill="${(COLORS[has[key].split('|')[0]] || ['#ccc'])[0]}"/>`; };
+    const corners = key => { const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), z = t === 'b' ? 1 : 0;
+      return t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)] : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)]; };
     // tôle perforée : points en quinconce, espacés en centimètres
     const holes = (q, a, b, col, dot) => { const [o, u, , v] = q, st = k > 1.6 ? 3.2 : 6, m = 2.2, dark = C2(col); let d = '';
       for (let i = 0, y = m; y <= b - m; y += st / 2, i++) for (let x = m + (i % 2) * st / 2; x <= a - m; x += st) { const s = x / a, t = y / b;
@@ -110,26 +115,31 @@ const Core = (() => {
       for (let i = 0; i <= nx; i++) for (const y of [m, b - m]) pt(m + i * (a - 2 * m) / nx, y);
       for (let i = 1; i < ny; i++) for (const x of [m, a - m]) pt(x, m + i * (b - 2 * m) / ny);
       return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#6f6c65'}" stroke-width="${R(Math.max(.6, st * dot * k))}"/>`; };
-    const face = (key, shades, op = 1) => { if (!has[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
-      const z = t === 'b' ? 1 : 0, pts = t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)]
-        : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)];
-      let q = quad(pts, col, shades, op)
+    const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
+      const pts = corners(key);
+      const q = quad(pts, col, shades, op, fold)
         + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .27 : .42)
           : /^int/.test(v || '') ? rim(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .34 : .46) : '');
       if (t !== 'f' || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
-      // jeu autour de la porte
-      if (k > 1.2) { const e = 1.75 * k, b = P(x, y, 0); q += `<path d="${path([[b[0] + e, b[1] - e], [n[0] - e, b[1] - e], [n[0] - e, n[1] + e], [m[0] + e, m[1] + e]])}" stroke="${INK}" stroke-opacity=".34" stroke-width="${sh(Math.max(.5, .22 * k))}" stroke-linejoin="miter"/>`; }
       return q + `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
     let s = '';
+    const at = new Set(cs.map(q => q.join(':'))), is = (c, r) => at.has(`${c}:${r}`);
     for (const [c, r] of cs) {
       const f = facesOf(c, r), e = new Set(edgesOf(pl, c, r).map(x => x[0])), L = (...a) => a.filter(x => e.has(x)).map(line).join('');
-      if (flat) { s += face(f.bas, ['haut']) + [...e].map(line).join('') + [[c, 1], [c + 1, 1], [c, 0], [c + 1, 0]].map(([x, z]) => ball(x, 0, z)).join(''); continue; }
+      if (flat) { s += plain(f.bas) + [...e].map(line).join('') + face(f.bas, ['haut']) + [[c, 1], [c + 1, 1], [c, 0], [c + 1, 0]].map(([x, z]) => ball(x, 0, z)).join(''); continue; }
       const op = has[f.haut] ? 1 : .55, d = c + 1, u = r + 1;   // sans dessus, l'intérieur est plus clair
-      // l'intérieur, puis le côté droit et le dessus qui le cachent, puis la façade
-      s += face(f.fond, ['fond', 'coin'], op) + face(f.gauche, ['gauche'], op) + face(f.bas, ['bas'], op) + L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + ball(c, u, 1) + ball(d, u, 1) + ball(c, r, 1) + ball(d, r, 1) + L(`d:${c}:${r}`, `d:${d}:${r}`)
-        + face(f.droite, ['cote']) + (has[f.droite] ? L(`v:${d}:${r}:1`, `d:${d}:${r}`) + ball(d, r, 1) : '') + face(f.haut, ['haut']) + L(`w:${c}:${u}:1`) + ball(c, u, 1) + ball(d, u, 1) + L(`d:${c}:${u}`, `d:${d}:${u}`)
-        + face(f.facade, ['face']) + L(`v:${c}:${r}:0`, `v:${d}:${r}:0`, `w:${c}:${r}:0`, `w:${c}:${u}:0`) + ball(c, r, 0) + ball(d, r, 0) + ball(c, u, 0) + ball(d, u, 0);
+      // l'intérieur : les tubes du fond, presque cachés par les tôles
+      s += L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + ball(c, u, 1) + ball(d, u, 1) + ball(c, r, 1) + ball(d, r, 1) + L(`d:${c}:${r}`, `d:${d}:${r}`)
+        + face(f.fond, ['fond'], op, 1) + face(f.gauche, ['gauche'], op, !is(c - 1, r)) + face(f.bas, ['bas'], op)
+        // puis le côté droit et le dessus, qui le cachent
+        + plain(f.droite) + plain(f.haut) + (has[f.droite] ? L(`v:${d}:${r}:1`, `d:${d}:${r}`) : '') + L(`w:${c}:${u}:1`, `d:${c}:${u}`, `d:${d}:${u}`) + (has[f.droite] ? ball(d, r, 1) : '') + ball(c, u, 1) + ball(d, u, 1)
+        + plain(f.facade) + L(`v:${c}:${r}:0`, `v:${d}:${r}:0`, `w:${c}:${r}:0`, `w:${c}:${u}:0`)
+        // enfin leurs faces lisses, par-dessus le bord des tubes ; celles des cases voisines aussi, car elles partagent un tube
+        + face(f.droite, ['cote']) + (is(c, r - 1) && !is(d, r - 1) ? face(`v:${d}:${r - 1}`, ['cote']) : '')
+        + face(f.haut, ['haut']) + (is(c - 1, r) && !is(c - 1, u) ? face(`h:${c - 1}:${u}`, ['haut']) : '')
+        + face(f.facade, ['face']) + (is(c - 1, r) ? face(`f:${c - 1}:${r}`, ['face']) : '') + (is(c, r - 1) ? face(`f:${c}:${r - 1}`, ['face']) : '')
+        + ball(c, r, 0) + ball(d, r, 0) + ball(c, u, 0) + ball(d, u, 0);
     }
     // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
     const base = []; for (const [c, r] of cs) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (!base.some(q => q[0] === x && q[1] === z)) base.push([x, z]);
