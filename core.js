@@ -28,10 +28,10 @@ const Core = (() => {
   const add = (a, b, k = 1) => { const o = { ...a }; for (const i in b) { o[i] = (o[i] || 0) + k * b[i]; } return o; };
   const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n));
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
-  // ordre d'affichage : petites pièces, tubes du plus long au plus court, panneaux par couleur
+  // ordre d'affichage : petites pièces, tubes du plus long au plus court, panneaux par couleur (tôles puis portes, de la plus petite à la plus grande)
   const order = id => { const p = parse(id);
     return p.fam === 's' ? Object.keys(SMALL).indexOf(p.name) : p.fam === 't' ? 1000 - p.len + (p.v ? .5 : 0)
-      : p.fam === 'p' ? 2000 + Object.keys(COLORS).indexOf(p.col) * 1e5 + 9e4 - p.a * p.b * 10 + (p.v ? 1 : 0) : 9e6; };
+      : p.fam === 'p' ? 2000 + Object.keys(COLORS).indexOf(p.col) * 1e5 + (/^porte/.test(p.v) ? 5e4 : 0) + p.a * p.b * 10 + (p.v ? 1 : 0) : 9e6; };
   const sorted = ids => [...ids].sort((a, b) => order(a) - order(b) || a.localeCompare(b, 'fr'));
 
   /* Plan : { cols:[largeurs], rows:[hauteurs, du bas vers le haut], D: profondeur, off:{'c:r':1}, faces:{clé:'Couleur|variante'}, hide:[tubes absents] }
