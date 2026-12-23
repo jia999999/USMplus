@@ -69,9 +69,10 @@ const Core = (() => {
 
   /* Dessin en perspective : du fond vers l'avant, de gauche à droite et de bas en haut.
      lack = { longueur: nombre manquant } colore ces tubes en orange. */
-  function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7 }) {
+  const FOOT = 0.936;   // largeur / hauteur de l'image du pied
+  function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet = 0 }) {
     const { W, H } = dims(pl), ox1 = pl.D * .42, oy1 = pl.D * .3;
-    const k = Math.min((w - 2 * pad) / (W + ox1), (h - 2 * pad) / (H + oy1 || 1), max);
+    const k = Math.min((w - 2 * pad) / (W + ox1), (h - 2 * pad) / (H + oy1 + (feet ? 3.9 : 0) || 1), max), foot = feet ? 3.9 * k : 0;
     const ox = ox1 * k, oy = oy1 * k, X = [0], Y = [0], R = n => Math.round(n * 10) / 10;
     pl.cols.forEach(c => X.push(X.at(-1) + c * k)); pl.rows.forEach(r => Y.push(Y.at(-1) - r * k));
     const P = (x, l, z) => [X[x] + (z ? ox : 0), Y[l] - (z ? oy : 0)];
@@ -117,6 +118,10 @@ const Core = (() => {
         + (e.includes(`w:${c}:${r + 1}:1`) ? line(`w:${c}:${r + 1}:1`) : '');
       // les tubes de la case (boules dessinées à la fin de la case pour cacher les extrémités)
     }
+    // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
+    if (feet) { const b = []; for (const [c, r] of cells(pl)) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (!b.some(q => q[0] === x && q[1] === z)) b.push([x, z]);
+      const fw = Math.max(4.4 * k, 4), fh = fw / FOOT;
+      s = b.sort((p, q) => p[1] - q[1] || p[0] - q[0]).slice(0, feet).sort((p, q) => q[1] - p[1]).map(([x, z]) => { const [X0, Y0] = P(x, 0, z); return `<image href="chrome-pied.webp" x="${R(X0 - fw / 2)}" y="${R(Y0 + foot + fw * .06 - fh)}" width="${R(fw)}" height="${R(fh)}"/>`; }).join('') + s; }
     const dots = new Set(); for (const [c, r] of cells(pl)) for (const x of [c, c + 1]) for (const l of flat ? [0] : [r, r + 1]) {
       dots.add(P(x, l, 0).map(R).join(' '));
       const right = x === pl.cols.length || !cells(pl).some(q => q[0] === x && (q[1] === l || q[1] === l - 1));
@@ -126,8 +131,8 @@ const Core = (() => {
     const bd = [...dots].map(p => `M${p}h.01`).join(''), bs = edge * Math.min(1.5, Math.max(.45, k / 2.3));
     const dot = (c, w, m) => `<path d="${bd}" stroke="${c}" stroke-width="${R(w * bs)}"${m ? ` transform="translate(${R(m * bs)} ${R(m * bs)})"` : ''}/>`;
     s += dot('#1c1e20', 9.8) + dot('#b4b8ba', 7.9) + dot('#55595c', 6, .4) + (bs > .7 ? dot('#2a2c2e', 3.1, .9) : '') + dot('#fff', 2.8, -1.4);
-    const gw = (W * k + ox), gh = -Y.at(-1) + oy;
-    return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: s, pos: (vw, vh) => `translate(${R((vw - gw) / 2)} ${R(vh - pad)})` };
+    const gw = (W * k + ox), gh = -Y.at(-1) + oy + foot;
+    return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: s, pos: (vw, vh) => `translate(${R((vw - gw) / 2)} ${R(vh - pad - foot)})` };
   }
 
   // Manque pour une liste de pièces, avec un stock donné

@@ -21,7 +21,19 @@ static int inhole;
 static float hole(float t, float r) { float th = .265f + .02f * sinf(t * 62); float c = mx(r - th, .12f - t); float ch = mx(r - (.265f + (t - .90f) * 1.1f), .86f - t); return mn(c, ch); }
 // proportions mesurées sur photo : tube = 76 % de la boule, arrêté un peu avant elle (petit creux, sans bague)
 static float tube(float t, float r) { return smax(r - .76f, .745f - t, .045f); }
+static int mat;   // 0 : chrome, 1 : plastique noir, 2 : acier zingué
+static float hexa(V p, float a) { float x = fabsf(p.x), z = fabsf(p.z); return mx(x, x * .5f + z * .8660254f) - a; }
+static float screw(float y, float r, float top) { float th = .198f + .0125f * sinf(y * 92); return smax(mx(r - th, r - .215f + mx(0, y - top + .07f) * 1.1f), y - top, .02f); }
 static float map(V p) {
+  if (scene == 4) {   // pied : base évasée, écrou à six pans, vis
+    p.y += .90f; float r = sqrtf(p.x * p.x + p.z * p.z), y = p.y, u = mx(0, mn(1, (y - .20f) / .42f));
+    float prof = .985f - .60f * powf(u, .62f);                       // flanc concave
+    float base = smax(smax(r - (y < .2f ? 1.f : prof), y - .66f, .03f), -y, .06f) * .62f;
+    float nut = smax(smax(hexa(p, .365f), r - .43f + mx(0, y - 1.0f) * .55f, .035f), mx(y - 1.12f, .3f - y), .05f);
+    nut = smax(nut, -mx(r - .275f, 1.06f - y), .02f);                // petit creux autour de la vis
+    float pl = smax(base, -1e3f, .01f), sc = mx(screw(y, r, 1.93f), .9f - y) * .7f, k = .10f, h = mx(k - fabsf(pl - nut), 0) / k;
+    pl = mn(pl, nut) - h * h * k * .25f; inhole = 0; mat = sc < pl ? 2 : 1; return mn(pl, sc); }
+  mat = 0;
   if (scene == 3) {   // poignée de porte : bouton rond à peine bombé, couronne, fente de serrure
     float r = sqrtf(p.x * p.x + p.y * p.y), dome = sqrtf(dot(v(p.x, p.y, p.z + 2.6f), v(p.x, p.y, p.z + 2.6f))) - 2.9f;
     float knob = smax(smax(r - .80f, dome, .10f), -p.z - .3f, .02f);
@@ -49,6 +61,7 @@ static V env(V d) {
           + box(.95f, 1.22f, -.7f, 1.0f, .03f, az, el) * .95f            // bande à droite
           + box(-.38f, .75f, .72f, 1.12f, .035f, az, el) * 1.35f         // plafonnier
           + box(1.75f, 2.7f, -.5f, .9f, .12f, az, el) * .5f + box(-2.9f, -1.9f, -.4f, .8f, .15f, az, el) * .55f;
+  if (scene == 4) a += .42f * (1 - ss(.5f, 1.3f, fabsf(az)));
   if (scene == 3) a += (1 - ss(.55f, 1.25f, fabsf(az))) * (.16f + .62f * ss(-.55f, .5f, el + .22f * az)) * (el < .95f);   // grand réflecteur face à la poignée
   c = add(c, v(a, a, a * 1.015f)); return c; }
 static int march(V o, V d, float *t) { float s = *t; for (int i = 0; i < 240; i++) { float m = map(add(o, mul(d, s))); if (m < .0006f) { *t = s; return 1; } s += m * .75f; if (s > 14) return 0; } return 0; }
@@ -57,9 +70,16 @@ static V trace(V o, V d, int *hit) {
   for (int b = 0; b < 5; b++) {
     float t = b ? .012f : 0; if (!march(o, d, &t)) { V e = env(d); if (b) col = add(col, v(k.x * e.x, k.y * e.y, k.z * e.z)); return col; }
     if (!b) *hit = 1;
+    int M = mat;
     V p = add(o, mul(d, t)), n = nrm(p); map(p); int in = inhole;
+    if (M == 1) {   // plastique satiné : lumière diffuse douce et reflets étalés
+      V L1 = norm(add(add(mul(R, -.55f), mul(Up, .75f)), mul(F, -.55f))), L2 = norm(add(add(mul(R, .9f), mul(Up, .25f)), mul(F, -.35f)));
+      float c = mx(0, -dot(n, d)), fr = .04f + .5f * powf(1 - c, 4), up = .5f + .5f * dot(n, Up);
+      V r = add(d, mul(n, -2 * dot(n, d))); float s1 = powf(mx(0, dot(r, L1)), 9), s2 = powf(mx(0, dot(r, L2)), 7);
+      float o1 = mx(0, mn(1, map(add(p, mul(n, .12f))) / .075f)), g = (.010f + .020f * mx(0, dot(n, L1)) + .010f * up) + .085f * s1 + .045f * s2 + fr * (.10f + .22f * up);
+      g *= .45f + .55f * o1; V e = v(g, g * 1.01f, g * 1.05f); return add(col, v(k.x * e.x, k.y * e.y, k.z * e.z)); }
     float c = mx(0, -dot(n, d)), f = .86f + .14f * powf(1 - c, 5);
-    V tint = in && scene == 3 ? v(.05f, .05f, .052f) : in ? v(.60f, .55f, .50f) : v(f * .985f, f * .99f, f);
+    V tint = M == 2 ? v(.80f, .84f, .86f) : in && scene == 3 ? v(.05f, .05f, .052f) : in ? v(.60f, .55f, .50f) : v(f * .985f, f * .99f, f);
     if (in) { float s = .05f * mx(0, dot(n, norm(add(Up, mul(F, -1))))); col = add(col, mul(k, s)); }
     k = v(k.x * tint.x, k.y * tint.y, k.z * tint.z); d = add(d, mul(n, 2 * dot(n, d) * -1)); o = add(p, mul(n, .004f)); }
   return add(col, mul(k, .03f)); }
@@ -68,6 +88,7 @@ int main(int c, char **a) {
   if (!strcmp(a[1], "angle")) { scene = 0; eye = v(.80f, .52f, 1.0f); half = 1.86f; cx = -.43f; }
   else if (!strcmp(a[1], "boule")) { scene = 1; eye = v(1, .78f, 1.05f); half = 1.03f; }
   else if (!strcmp(a[1], "poignee")) { scene = 3; eye = v(-.10f, .30f, 1.0f); half = 1.04f; }
+  else if (!strcmp(a[1], "pied")) { scene = 4; eye = v(.32f, .27f, 1.0f); half = 1.17f; }
   else { scene = 2; eye = v(.0f, .32f, 1.0f); half = .76f; }
   F = mul(norm(eye), -1); R = norm(cross(F, v(0, 1, 0))); Up = cross(R, F);
   unsigned char *o = malloc(W * H * 4);
