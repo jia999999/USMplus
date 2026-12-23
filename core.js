@@ -97,11 +97,24 @@ const Core = (() => {
     const ball = (x, l, z) => { const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<image href="chrome-schema${z ? '' : '-face'}.webp" x="${sh(p[0] - r)}" y="${sh(p[1] - r)}" width="${sh(2 * r)}" height="${sh(2 * r)}"/>`; };
     const path = pts => 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z';
     const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]), n = d / Math.max(.2, Math.abs(u[0] * v[1] - u[1] * v[0])); return [a[0] + (u[0] + v[0]) * n, a[1] + (u[1] + v[1]) * n]; });
-    // tôle : sa face lisse arrive presque à fleur du tube (dessus, côtés, portes, fonds de case) ;
-    // le creux du pli ne se voit que de l'intérieur, sur les parois
-    const quad = (pts, col, shades, op, fold) => { const d = path(pts), hex = (COLORS[col] || ['#ccc'])[0], ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`;
-      return `<path d="${d}" fill="${hex}"/>` + shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('')
-        + (k > .9 ? ln(.54, INK, .28, .08) + (fold ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : '') : ''); };
+    const hexOf = key => (COLORS[has[key].split('|')[0]] || ['#ccc'])[0], tone = (d, shades, op) => shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('');
+    // tôle vue du côté creux (parois intérieures) : elle est derrière les tubes, et on voit le pli
+    const back = (pts, hex, shades, op) => { const ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`, d = path(pts);
+      return `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op) + (k > .9 ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : ''); };
+    // tôle vue du côté lisse : posée devant les tubes, bord arrondi vers l'arrière, encoche autour des boules
+    const front = (pts, hex, shades, op) => { const q = inset(pts, TW * .27), N = BW * .96, cw = (q[1][0] - q[0][0]) * (q[2][1] - q[1][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[1][0]) > 0;
+      const go = (a, b, o) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (b[0] - a[0]) / l, y = (b[1] - a[1]) / l, ex = a[0] - o[0], ey = a[1] - o[1], h = ex * x + ey * y, s = Math.min(l * .45, -h + Math.sqrt(Math.max(0, h * h - ex * ex - ey * ey + N * N))); return [a[0] + x * s, a[1] + y * s]; };
+      const e = q.map((a, i) => [go(a, q[(i + 1) % 4], pts[i]), go(q[(i + 1) % 4], a, pts[(i + 1) % 4])]), f = p => `${sh(p[0])} ${sh(p[1])}`, dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+      const cut = q.map((a, i) => { const u = dir(a, q[(i + 1) % 4]), v = dir(a, q[(i + 3) % 4]); return u[0] * v[0] + u[1] * v[1] > .3 ? BW * .9 : 0; });
+      const g = e.map(([a, b], i) => { const u = dir(a, b), m = cut[i], n = cut[(i + 1) % 4]; return [[a[0] + u[0] * m, a[1] + u[1] * m], [b[0] - u[0] * n, b[1] - u[1] * n]]; });
+      const d = e.map(([a, b], i) => `${i ? '' : 'M' + f(a)}L${f(b)}A${sh(N)} ${sh(N)} 0 0 ${cw ? 0 : 1} ${f(e[(i + 1) % 4][0])}`).join('') + 'Z';
+      let o = k > .9 ? [[.3, .3], [.13, .5]].map(([wd, a]) => `<path d="${g.map(([p, q]) => `M${f(p)}L${f(q)}`).join('')}" stroke="${INK}" stroke-opacity="${a}" stroke-width="${sh(TW * wd)}" stroke-linecap="butt"/>`).join('') : '';   // ombre de la tôle sur le tube
+      o += `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op);
+      // le bord roulé : un filet clair vers la lumière (haut, gauche)
+      if (k > .9) { const m = [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2]; o += g.map(([a, b]) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let x = -(b[1] - a[1]) / l, y = (b[0] - a[0]) / l; if ((m[0] - a[0]) * x + (m[1] - a[1]) * y < 0) { x = -x; y = -y; }
+        const w = TW * .17, lit = x + y > 0; return !lit ? '' : `<path d="M${f([a[0] + x * w / 2, a[1] + y * w / 2])}L${f([b[0] + x * w / 2, b[1] + y * w / 2])}" stroke="#fff" stroke-opacity=".6" stroke-width="${sh(w)}" stroke-linecap="butt"/>`; }).join(''); }
+      return o; };
+    const base = (key, shades, op = 1) => { if (!has[key]) return ''; const d = path(corners(key)); return `<path d="${d}" fill="${hexOf(key)}"/>` + tone(d, shades, op); };
     const corners = key => { const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), z = t === 'b' ? 1 : 0;
       return t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)] : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)]; };
     // tôle perforée : points en quinconce, espacés en centimètres
@@ -118,7 +131,7 @@ const Core = (() => {
       return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#6f6c65'}" stroke-width="${R(Math.max(.6, st * dot * k))}"/>`; };
     const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const pts = corners(key);
-      const q = quad(pts, col, shades, op, fold)
+      const q = (fold ? back : front)(pts, hexOf(key), shades, op)
         + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .27 : .42)
           : /^int/.test(v || '') ? rim(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .34 : .46) : '');
       if (t !== 'f' || !/porte/.test(v || '')) return q;
@@ -128,28 +141,33 @@ const Core = (() => {
     const at = new Set(cs.map(q => q.join(':'))), is = (c, r) => at.has(`${c}:${r}`);
     for (const [c, r] of cs) {
       const f = facesOf(c, r), e = new Set(edgesOf(pl, c, r).map(x => x[0])), L = (...a) => a.filter(x => e.has(x)).map(line).join('');
-      if (flat) { s += face(f.bas, ['haut']) + [...e].filter(x => x[0] === 'w').map(line).join('') + ball(c, 0, 1) + ball(c + 1, 0, 1) + [...e].filter(x => x[0] === 'd').map(line).join('') + ball(c, 0, 0) + ball(c + 1, 0, 0); continue; }
+      if (flat) { s += base(f.bas, ['haut']) + [...e].filter(x => x[0] === 'w').map(line).join('') + ball(c, 0, 1) + ball(c + 1, 0, 1) + [...e].filter(x => x[0] === 'd').map(line).join('') + face(f.bas, ['haut']) + ball(c, 0, 0) + ball(c + 1, 0, 0); continue; }
       const op = has[f.haut] ? 1 : .55, d = c + 1, u = r + 1;   // sans dessus, l'intérieur est plus clair
       const B = (...a) => a.map(q => ball(...q)).join('');
-      // l'intérieur : tôles, tubes et boules du fond, puis les tubes qui viennent vers nous
-      s += face(f.fond, ['fond'], op, 1) + face(f.gauche, ['gauche'], op, !is(c - 1, r)) + face(f.bas, ['bas'], op)
-        + L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + B([c, u, 1], [d, u, 1], [c, r, 1], [d, r, 1]) + L(`d:${c}:${r}`, `d:${d}:${r}`)
+      const out = is(c - 1, r), H1 = ['haut'], C1 = ['cote'], F1 = ['face'];
+      // l'intérieur : parois, tubes et boules du fond, tubes qui viennent vers nous, puis la tablette
+      s += face(f.fond, ['fond'], op, 1) + (out ? base(f.gauche, ['gauche'], op) : face(f.gauche, ['gauche'], op, 1)) + base(f.bas, ['bas'], op)
+        + L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + B([c, u, 1], [d, u, 1], [c, r, 1], [d, r, 1]) + L(`d:${c}:${r}`, `d:${d}:${r}`) + (out ? L(`d:${c}:${u}`) + face(f.gauche, ['gauche'], op) : '') + face(f.bas, ['bas'], op)
         // le côté droit et le dessus, qui cachent l'intérieur
-        + face(f.droite, ['cote']) + face(f.haut, ['haut']) + (has[f.droite] ? L(`v:${d}:${r}:1`) : '') + L(`w:${c}:${u}:1`)
+        + base(f.droite, C1) + base(f.haut, H1) + (has[f.droite] ? L(`v:${d}:${r}:1`) : '') + L(`w:${c}:${u}:1`)
         + (has[f.droite] ? B([d, r, 1]) + L(`d:${d}:${r}`) : '') + B([c, u, 1], [d, u, 1]) + L(`d:${c}:${u}`, `d:${d}:${u}`)
-        // la façade
-        + face(f.facade, ['face']) + L(`v:${c}:${r}:0`, `v:${d}:${r}:0`, `w:${c}:${r}:0`, `w:${c}:${u}:0`) + B([c, r, 0], [d, r, 0], [c, u, 0], [d, u, 0]);
+        // la façade, puis les faces lisses par-dessus le bord des tubes (celles des voisines aussi : elles partagent un tube)
+        + base(f.facade, F1) + L(`v:${c}:${r}:0`, `v:${d}:${r}:0`, `w:${c}:${r}:0`, `w:${c}:${u}:0`)
+        + face(f.droite, C1) + (is(c, r - 1) && !is(d, r - 1) ? face(`v:${d}:${r - 1}`, C1) : '')
+        + face(f.haut, H1) + (is(c - 1, r) && !is(c - 1, u) ? face(`h:${c - 1}:${u}`, H1) : '')
+        + face(f.facade, F1) + (out ? face(`f:${c - 1}:${r}`, F1) : '') + (is(c, r - 1) ? face(`f:${c}:${r - 1}`, F1) : '')
+        + B([c, r, 0], [d, r, 0], [c, u, 0], [d, u, 0]);
     }
     // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
-    const base = []; for (const [c, r] of cs) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (!base.some(q => q[0] === x && q[1] === z)) base.push([x, z]);
+    const low = []; for (const [c, r] of cs) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (!low.some(q => q[0] === x && q[1] === z)) low.push([x, z]);
     if (feet) {
       // devant : les deux bouts puis le milieu ; derrière : de droite à gauche (les plus visibles d'abord)
       const N = pl.cols.length, rank = ([x, z]) => z ? 100 - x : x === 0 ? 0 : x === N ? 1 : 2 + x;
       const fw = Math.max(4.4 * k, 4), fh = fw / FOOT;
-      s = [...base].sort((p, q) => rank(p) - rank(q)).slice(0, feet).map((q, i) => [...q, i >= nf]).sort((p, q) => q[1] - p[1]).map(([x, z, angle]) => { const [X0, Y0] = P(x, 0, z), w = angle ? fw * .644 : fw;
+      s = [...low].sort((p, q) => rank(p) - rank(q)).slice(0, feet).map((q, i) => [...q, i >= nf]).sort((p, q) => q[1] - p[1]).map(([x, z, angle]) => { const [X0, Y0] = P(x, 0, z), w = angle ? fw * .644 : fw;
         return `<image href="chrome-pied${angle ? '-angle' : ''}.webp" x="${R(X0 - w / 2)}" y="${R(Y0 + foot + fw * .06 - fh)}" width="${R(w)}" height="${R(angle ? fh * .957 : fh)}"/>`; }).join('') + s; }
     // ombre douce au sol, sous l'emprise du meuble
-    if (base.length) { const xs = base.map(q => q[0]), a = Math.min(...xs), b = Math.max(...xs), d = path([P(a, 0, 0), P(b, 0, 0), P(b, 0, 1), P(a, 0, 1)].map(p => [p[0], p[1] + foot + .6 * k]));
+    if (low.length) { const xs = low.map(q => q[0]), a = Math.min(...xs), b = Math.max(...xs), d = path([P(a, 0, 0), P(b, 0, 0), P(b, 0, 1), P(a, 0, 1)].map(p => [p[0], p[1] + foot + .6 * k]));
       s = `<path d="${d}" fill="${INK}" fill-opacity=".15"/>` + Array.from({ length: 11 }, (_, i) => `<path d="${d}" stroke="${INK}" stroke-opacity="${(.034 - i * .0022).toFixed(3)}" stroke-width="${R((1 + i) * .95 * k)}"/>`).join('') + s; }
     const gw = W * k + ox, gh = -Y.at(-1) + oy + foot;
     return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: DEFS + s, pos: (vw, vh) => `translate(${R((vw - gw) / 2)} ${R(vh - pad - foot)})` };
