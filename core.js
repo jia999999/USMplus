@@ -22,7 +22,10 @@ const Core = (() => {
   const PLATEAUX = ['35|39.5', '35|50', '35|75', '39.5|50', '50|50', '50|75'];
   const TROUES = ['25|35', '25|50', '25|75', '35|35', '35|39.5', '35|50', '35|75', '50|50', '50|75'];
   const troueOk = (x, y) => TROUES.includes([+x, +y].sort((m, n) => m - n).join('|'));
-  const sizes = v => { if (/^plateau/.test(v || '')) return [...PLATEAUX]; if (/^trou/.test(v || '')) return [...TROUES]; const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
+  // Panneaux « plante » : trous ronds de 20 cm pour les pots ; centres pour un panneau posé en largeur (grand côté, petit côté)
+  const PLANTES = { '35|35': [[17.5, 17.5]], '35|50': [[13.2, 17.5], [36.8, 17.5]], '35|75': [[14, 17.5], [37.5, 17.5], [61, 17.5]], '50|50': [[13.5, 14.5], [36.5, 14.5], [25, 35.5]], '50|75': [[13.5, 14.5], [29.5, 35.5], [45.5, 14.5], [61.5, 35.5]] };
+  const pots = (a, b) => { const l = PLANTES[[+a, +b].sort((m, n) => m - n).join('|')] || []; return +a < +b ? l.map(([x, y]) => [y, x]) : l; };
+  const sizes = v => { if (/^plante/.test(v || '')) return Object.keys(PLANTES); if (/^plateau/.test(v || '')) return [...PLATEAUX]; if (/^trou/.test(v || '')) return [...TROUES]; const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
   const parse = id => {
     const p = id.split('|');
     if (p[0] === 't') return { fam: 't', len: +p[1], v: p[2] || '' };
@@ -32,7 +35,7 @@ const Core = (() => {
   const name = id => {
     const p = parse(id);
     if (p.fam === 't') return `Tube ${p.len} mm${p.v ? ' fendu' : ''}`;   // « trou » dans l'identifiant = tube fendu
-    if (p.fam === 'p') { const w = /^(porte|plateau)/.exec(p.v), rest = w ? p.v.slice(w[1].length) : p.v ? ' ' + p.v : '';
+    if (p.fam === 'p') { if (p.v === 'plante') return `Panneau plante ${fr(p.a)} × ${fr(p.b)}, ${p.col.toLowerCase()}`; const w = /^(porte|plateau)/.exec(p.v), rest = w ? p.v.slice(w[1].length) : p.v ? ' ' + p.v : '';
       return `${w ? w[1][0].toUpperCase() + w[1].slice(1) : 'Panneau'} ${fr(p.a)} × ${fr(p.b)}${rest}, ${p.col.toLowerCase()}`; }
     return p.fam === 's' ? SMALL[p.name] || p.name : p.name;
   };
@@ -59,7 +62,7 @@ const Core = (() => {
   function edges(pl) { const m = new Map(); for (const [c, r] of cells(pl)) for (const [k, l] of edgesOf(pl, c, r)) m.set(k, Math.round(l * 10)); return m; }
   const faceDim = (pl, key) => { const [t, x, y] = key.split(':'); return t === 'h' ? [pl.D, pl.cols[x]] : t === 'v' ? [pl.D, pl.rows[y]] : [pl.rows[y], pl.cols[x]]; };   // façade : hauteur, largeur
   // variante « bas » : fond de 35 de haut posé en bas d'une case plus haute (le Meuble Salon)
-  const faceOk = (pl, key, v) => { const [a, b] = faceDim(pl, key); return v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : panelOk(a, b); };
+  const faceOk = (pl, key, v) => { const [a, b] = faceDim(pl, key); return v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : panelOk(a, b); };
   function faceId(pl, key) {
     const [col, v] = pl.faces[key].split('|'), [a, b] = faceDim(pl, key);
     return v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v);
@@ -112,22 +115,26 @@ const Core = (() => {
     const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]), n = d / Math.max(.2, Math.abs(u[0] * v[1] - u[1] * v[0])); return [a[0] + (u[0] + v[0]) * n, a[1] + (u[1] + v[1]) * n]; });
     const hexOf = key => (COLORS[has[key].split('|')[0]] || ['#ccc'])[0], tone = (d, shades, op) => shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('');
     // tôle vue du côté creux (parois intérieures) : elle est derrière les tubes, et on voit le pli
-    const back = (pts, hex, shades, op, _, __, bare) => { const ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`, d = path(pts);
+    const back = (pts, hex, shades, op, _, __, bare, cut) => { const ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`, d = path(pts) + cut;
       return `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op) + (k > .9 && !bare ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : ''); };
     // tôle vue du côté lisse : posée devant les tubes, encoche autour des boules de devant ; ses coins cachent une partie des boules du fond
-    const front = (pts, hex, shades, op, hid, [m, sx, sy]) => { const q = inset(pts, TW * m).map(p => [p[0] + sx * k, p[1] + sy * k]), N = BW * .96, cw = (q[1][0] - q[0][0]) * (q[2][1] - q[1][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[1][0]) > 0;
+    const front = (pts, hex, shades, op, hid, [m, sx, sy], _, trous) => { const q = inset(pts, TW * m).map(p => [p[0] + sx * k, p[1] + sy * k]), N = BW * .96, cw = (q[1][0] - q[0][0]) * (q[2][1] - q[1][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[1][0]) > 0;
       const go = (a, b, o) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (b[0] - a[0]) / l, y = (b[1] - a[1]) / l, ex = a[0] - o[0], ey = a[1] - o[1], h = ex * x + ey * y, s = Math.min(l * .45, -h + Math.sqrt(Math.max(0, h * h - ex * ex - ey * ey + N * N))); return [a[0] + x * s, a[1] + y * s]; }, turn = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, s = Math.min(l * .3, TW * .45); return [a[0] + (b[0] - a[0]) / l * s, a[1] + (b[1] - a[1]) / l * s]; };
       const e = q.map((a, i) => [hid.includes(i) ? turn(a, q[(i + 1) % 4]) : go(a, q[(i + 1) % 4], pts[i]), hid.includes((i + 1) % 4) ? turn(q[(i + 1) % 4], a) : go(q[(i + 1) % 4], a, pts[(i + 1) % 4])]), f = p => `${sh(p[0])} ${sh(p[1])}`, dir = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
       const cut = q.map((a, i) => { const u = dir(a, q[(i + 1) % 4]), v = dir(a, q[(i + 3) % 4]); return u[0] * v[0] + u[1] * v[1] > .3 ? BW * .12 : 0; });
       const g = e.map(([a, b], i) => { const u = dir(a, b), m = cut[i], n = cut[(i + 1) % 4]; return [[a[0] + u[0] * m, a[1] + u[1] * m], [b[0] - u[0] * n, b[1] - u[1] * n]]; });
-      const d = e.map(([a, b], i) => `${i ? '' : 'M' + f(a)}L${f(b)}${hid.includes((i + 1) % 4) ? `Q${f(q[(i + 1) % 4])}` : `A${sh(N)} ${sh(N)} 0 0 ${cw ? 0 : 1}`} ${f(e[(i + 1) % 4][0])}`).join('') + 'Z';
+      const d = e.map(([a, b], i) => `${i ? '' : 'M' + f(a)}L${f(b)}${hid.includes((i + 1) % 4) ? `Q${f(q[(i + 1) % 4])}` : `A${sh(N)} ${sh(N)} 0 0 ${cw ? 0 : 1}`} ${f(e[(i + 1) % 4][0])}`).join('') + 'Z' + trous;
       let o = k > .9 ? [[.3, .3], [.13, .5]].map(([wd, a]) => `<path d="${g.map(([p, q]) => `M${f(p)}L${f(q)}`).join('')}" stroke="${INK}" stroke-opacity="${a}" stroke-width="${sh(TW * wd)}" stroke-linecap="butt"/>`).join('') : '';   // ombre de la tôle sur le tube
       o += `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op);
       // le bord roulé : un filet clair vers la lumière (haut, gauche)
       if (k > .9) { const m = [(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2]; o += g.map(([a, b]) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; let x = -(b[1] - a[1]) / l, y = (b[0] - a[0]) / l; if ((m[0] - a[0]) * x + (m[1] - a[1]) * y < 0) { x = -x; y = -y; }
         const w = TW * .17, lit = x + y > 0; return !lit ? '' : `<path d="M${f([a[0] + x * w / 2, a[1] + y * w / 2])}L${f([b[0] + x * w / 2, b[1] + y * w / 2])}" stroke="#fff" stroke-opacity=".6" stroke-width="${sh(w)}" stroke-linecap="butt"/>`; }).join(''); }
       return o; };
-    const base = (key, shades, op = 1) => { if (!has[key]) return ''; const d = path(corners(key)); return `<path d="${d}" fill="${hexOf(key)}"/>` + tone(d, shades, op); };
+    // panneau « plante » : les trous sont vraiment percés (on voit derrière), même en perspective.
+    // La fin de la chaîne ferme l'attribut d et ajoute fill-rule
+    const cercles = (key, q) => { const t = key[0], [, x, y] = key.split(':'), a = t === 'v' ? pl.D : pl.cols[x], b = t === 'h' ? pl.D : pl.rows[y]; return pots(a, b).map(([cx, cy]) => 'M' + Array.from({ length: 32 }, (_, i) => { const s = (cx + 10 * Math.cos(i * Math.PI / 16)) / a, v = (cy + 10 * Math.sin(i * Math.PI / 16)) / b; return [0, 1].map(c => sh((q[0][c] * (1 - s) + q[1][c] * s) * (1 - v) + (q[3][c] * (1 - s) + q[2][c] * s) * v)).join(' '); }).join('L') + 'Z').join(''); };
+    const ronds = (key, q) => /\|plante$/.test(has[key] || '') ? cercles(key, q) + '" fill-rule="evenodd' : '';
+    const base = (key, shades, op = 1) => { if (!has[key]) return ''; const c = corners(key), d = path(c) + ronds(key, c); return `<path d="${d}" fill="${hexOf(key)}"/>` + tone(d, shades, op); };
     const corners = key => { const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), z = t === 'b' ? 1 : 0;
       if (t === 'b' && /\|bas$/.test(has[key] || '')) { const f = Math.min(1, 35 / pl.rows[y]), up = i => { const a = P(i, y, 1), b = P(i, y + 1, 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }; return [P(x, y, 1), P(x + 1, y, 1), up(x + 1), up(x)]; }
       return t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)] : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)]; };
@@ -150,8 +157,8 @@ const Core = (() => {
     const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const pts = corners(key);
       const top = fold || t !== 'h' ? pts : pts.map(p => [p[0], p[1] - .32 * k]);   // les trous suivent la tôle surélevée
-      const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0], /^int/.test(v || ''))   // surélevée de 3 mm vers l'extérieur
-        + (/trou/.test(v || '') ? holes(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col)
+      const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0], /^int/.test(v || ''), ronds(key, top))   // surélevée de 3 mm vers l'extérieur
+        + (v === 'plante' ? `<path d="${cercles(key, top)}" stroke="${INK}" stroke-opacity=".5" stroke-width="${sh(Math.max(.5, .3 * k))}"/>` : /trou/.test(v || '') ? holes(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col)
           : /^int/.test(v || '') ? rim(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, fold && t === 'v') : '');
       if (t !== 'f' || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
@@ -447,6 +454,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

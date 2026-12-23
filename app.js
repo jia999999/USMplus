@@ -77,7 +77,8 @@ function conflict(r) { sheet(`<h2>Deux versions différentes</h2><p>Le stock a c
 const slots = (len, up) => [[62, 50], [len - 62, 50], ...(len >= 500 ? [[len / 2 - 40, 8], [len / 2 + 40, 8]] : [])].map(([x, l]) => `<i${l < 9 ? ' class="o"' : ''} style="${up ? 'top' : 'left'}:${(x - l / 2) / len * 100}%${l < 9 ? '' : `;${up ? 'height' : 'width'}:${l / len * 100}%`}"></i>`).join('');
 const bar = (len, w, n = 1, fendu) => `<span class="bar${n ? '' : ' none'}" style="width:${Math.round(len / 750 * w)}px">${fendu ? slots(len) : ''}</span>`;
 const pane = (id, k, txt = '', on) => { const p = C.parse(id), [bg, ink] = C.COLORS[p.col] || ['#ccc', '#17181a'];
-  return `<span class="pl${/porte/.test(p.v) ? ' porte' : /trou/.test(p.v) ? ' trou' : /^int/.test(p.v) ? ' inter' : ''}${on ? ' on' : ''}" style="width:${Math.round(p.b * k)}px;height:${Math.round(p.a * k)}px;background-color:${bg};color:${ink}${/trou|^int/.test(p.v) ? `;--trou:${ink === '#ffffff' ? '#dedcd6' : '#8f8c84'}` : ''}">${/trou/.test(p.v) && txt !== '' ? `<span style="background:${bg}">${txt}</span>` : txt}</span>`; };
+  const rond = p.v === 'plante' ? ';background-image:' + C.pots(p.b, p.a).map(([x, y]) => { const r = 10 * k; return `radial-gradient(circle at ${(x * k).toFixed(1)}px ${(y * k).toFixed(1)}px,#dedcd6 ${(r - 1).toFixed(1)}px,#8f8c84 ${(r - .6).toFixed(1)}px,#8f8c84 ${r.toFixed(1)}px,transparent ${(r + .5).toFixed(1)}px)`; }).join() : '';
+  return `<span class="pl${/porte/.test(p.v) ? ' porte' : /trou/.test(p.v) ? ' trou' : /^int/.test(p.v) ? ' inter' : ''}${on ? ' on' : ''}" style="width:${Math.round(p.b * k)}px;height:${Math.round(p.a * k)}px;background-color:${bg};color:${ink}${/trou|^int/.test(p.v) ? `;--trou:${ink === '#ffffff' ? '#dedcd6' : '#8f8c84'}` : ''}${rond}">${/trou|plante/.test(p.v) && txt !== '' ? `<span style="background:${bg}">${txt}</span>` : txt}</span>`; };
 const objet = (id, w, h, pad, ech) => { const o = id[0] === 'a' && C.objet(id.slice(2)); const y = o && ech ? C.hautObjet(o, { w, h, pad }) : 0; return o ? `<svg class="obj" width="${w}" height="${h - y}" viewBox="0 ${y} ${w} ${h - y}" fill="none" aria-hidden="true">${C.drawObjet(o, { w, h, pad, ech })}</svg>` : ''; };
 const thumb = (id, w = 74) => { const p = C.parse(id); return p.fam === 'a' ? objet(id, w * .8, w * .8, 2) : p.fam === 't' ? bar(p.len, w, 1, p.v) : p.fam === 'p' ? pane(id, w / 85) : p.fam === 's' && p.name !== 'boule' ? `<span class="ic">${ICON[p.name] || ''}</span>` : p.fam === 's' ? '<span class="ball"></span>' : ''; };
 const feet = parts => [parts['s|pied'] || 0, parts['s|pied-angle'] || 0];
@@ -245,13 +246,13 @@ function vBuild() {
   <div class="chips"><button class="chip" data-a="grow" data-v="rows" ${P.rows.length > 7 ? 'disabled' : ''}>+ Étage</button><button class="chip" data-a="grow" data-v="cols" ${P.cols.length > 5 ? 'disabled' : ''}>+ Colonne</button>${P.rows.length > 1 ? '<button class="chip" data-a="shrink" data-v="rows">− Étage</button>' : ''}${P.cols.length > 1 ? '<button class="chip" data-a="shrink" data-v="cols">− Colonne</button>' : ''}</div>
   <label class="f">Profondeur${sel('D', 0, P.D, 'Profondeur')}</label></div>
   <div class="sec"><div class="row"><h2>Case sélectionnée</h2><button class="btn" data-a="celloff">${off ? 'Ajouter' : 'Enlever'}</button></div>
-  ${off ? '' : `<div class="sw">${Object.keys(C.COLORS).map(x => dot(x, B.col === x, 'bcol')).join('')}</div><p class="soft" style="margin:12px 0 0">Touche un côté pour poser un panneau ${esc(B.col.toLowerCase())}, puis encore pour changer de type : troué, intérieur, puis rien. ${C.faceOk(P, f.facade, 'porte') ? 'La façade a aussi la porte.' : 'Pas de porte à cette taille.'}</p>
+  ${off ? '' : `<div class="sw">${Object.keys(C.COLORS).map(x => dot(x, B.col === x, 'bcol')).join('')}</div><p class="soft" style="margin:12px 0 0">Touche un côté pour poser un panneau ${esc(B.col.toLowerCase())}, puis encore pour changer de type : troué, intérieur, plante (grands trous pour les pots), puis rien. ${C.faceOk(P, f.facade, 'porte') ? 'La façade a aussi la porte.' : 'Pas de porte à cette taille.'}</p>
   <div class="three" style="margin-top:10px">${Object.entries(f).map(([k, key]) => { const v = P.faces[key], [bg, ink] = v ? C.COLORS[v.split('|')[0]] : ['none', 'inherit']; const non = !C.faceOk(P, key); return `<button class="chip${non && !v ? ' non' : ''}" data-a="face" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px">${lab[k]}${non && !v ? '<br><small>n’existe pas</small>' : ''}${v && v.includes('|') ? '<br>' + esc(v.split('|')[1].replace(/^bas$/, '35 cm, en bas')) : ''}</button>`; }).join('')}</div>`}</div>
   <button class="btn big dark" style="margin-top:24px" data-a="bsave">Enregistrer</button></div></div>`;
 }
 
 /* ---------- Choix d'une pièce et réception ---------- */
-const VAR = ['', 'porte', 'plateau', 'troué', 'intérieur', 'abîmé'];
+const VAR = ['', 'porte', 'plateau', 'troué', 'intérieur', 'plante', 'abîmé'];
 const pickId = () => { const p = U.pick; return p.fam === 't' ? `t|${p.len}|${p.trou ? 'trou' : ''}` : p.fam === 'p' ? C.panelId(p.col, ...p.size.split('|'), p.v) : 's|' + p.s; };
 const ICON = { boule: '<span class="ball" style="width:44px;height:44px"></span>', connecteur: '<span class="con"></span>', pied: '<span class="pied"></span>', 'pied-angle': '<span class="pied angle"></span>', 'connecteur-boule': '<span style="display:flex;align-items:center"><span class="ball"></span><span class="bar" style="width:18px"></span><span class="ball"></span></span>', 'support-penderie': '<svg width="50" height="44" aria-hidden="true"><path d="M10 4h30M25 4v14a9 9 0 1 0 9 9" fill="none" stroke="#8d9194" stroke-width="6" stroke-linecap="round"/></svg>' };
 function picker() {
@@ -358,7 +359,7 @@ const A = {
   bcol: v => { U.build.col = v; render(); },
   face: k => { const B = U.build, F = B.plan.faces, c = (F[k] || '').split('|')[0], non = !C.faceOk(B.plan, k); if (non && !F[k]) return toast(noSize(B.plan, k)); const now = (F[k] || '').split('|')[1] || '';
     // le fond posé en bas d'une case plus haute n'est proposé que sur un meuble qui en a déjà
-    const l = ['', ...(/\|bas"/.test(B.was) ? ['bas'] : []), 'troué', 'intérieur', 'porte'].filter(v => C.faceOk(B.plan, k, v)), n = l.indexOf(now);
+    const l = ['', ...(/\|bas"/.test(B.was) ? ['bas'] : []), 'troué', 'intérieur', 'plante', 'porte'].filter(v => C.faceOk(B.plan, k, v)), n = l.indexOf(now);
     if (!F[k] || (c !== B.col && !non)) F[k] = B.col + (now === 'bas' ? '|bas' : ''); else if (n < 0 || n === l.length - 1) delete F[k]; else F[k] = B.col + '|' + l[n + 1]; render(); },
   grow: v => { const P = U.build.plan, i = P[v].length; P[v].push(P[v][i - 1]);
     // la nouvelle rangée reprend les panneaux de la précédente

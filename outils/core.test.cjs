@@ -78,3 +78,9 @@ test('fond de 35 posé en bas', () => {
   const p = { cols: [75], rows: [50], D: 35, off: {}, hide: [], faces: { 'b:0:0': 'Blanc|bas' } };
   assert.equal(C.calc(p)['p|Blanc|35|75|'], 1); assert.ok(C.faceOk(p, 'b:0:0', 'bas')); assert.ok(!C.faceOk({ ...p, rows: [35] }, 'b:0:0', 'bas')); assert.ok(!C.faceOk(p, 'h:0:0', 'bas'));
 });
+test('panneaux plante', () => {
+  assert.deepEqual(C.sizes('plante').map(s => C.pots(...s.split('|').reverse()).length), [1, 2, 3, 3, 4]); for (const s of C.sizes('plante')) { const [b, a] = s.split('|').map(Number), l = C.pots(a, b);
+    for (const [x, y] of l) assert.ok(x >= 12.5 && y >= 12.5 && x <= a - 12.5 && y <= b - 12.5, s); l.forEach((p, i) => l.slice(i + 1).forEach(q => assert.ok(Math.hypot(p[0] - q[0], p[1] - q[1]) > 21, s))); }
+  const p = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'f:0:0': 'Blanc|plante', 'v:0:0': 'Blanc|plante' } }; assert.ok(['h:0:0', 'v:0:0', 'b:0:0', 'f:0:0'].every(k => C.faceOk(p, k, 'plante')));
+  assert.equal(C.calc(p)['p|Blanc|35|75|plante'], 1); assert.equal(C.name('p|Blanc|35|75|plante'), 'Panneau plante 35 × 75, blanc');
+});
