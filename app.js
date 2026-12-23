@@ -116,7 +116,7 @@ function vPieces() {
     b += `<div class="sw"><button class="chip${U.col ? '' : ' on'}" data-a="col" data-v="" aria-pressed="${!U.col}">Tout</button>${cols.filter(c => c !== C.VERRE).map(c => dot(c, U.col === c, 'col')).join('')}${cols.includes(C.VERRE) ? glassChip(U.col, 'col') : ''}</div>`
       + `<small style="display:block;margin-top:14px">Dimensions en cm</small><div class="couls">` + cols.map(c => blk(c, vis.filter(i => C.parse(i).col === c))).join('') + '</div>';
   } else { const vu = by('a').filter(i => C.objet(i.slice(2))).sort((a, b) => ((r = i => ['tiroirs', 'feutre', 'verre', 'nuancier', 'chiffon'].indexOf(C.objet(i.slice(2)).type)) => r(a) - r(b))());
-    if (vu.length) b += `<div class="objs">${vu.map(i => `<button data-a="piece" data-v="${esc(i)}">${objet(i, 150, 150, 6, true)}<span>${esc(C.name(i))}</span><strong>${nb(i)}</strong></button>`).join('')}</div>`;
+    if (vu.length) b += `<div class="objs">${vu.map(i => `<button data-a="piece" data-v="${esc(i)}">${objet(i, 150, 150, 6, true)}<strong>${nb(i)}</strong><span>${esc(C.name(i))}</span></button>`).join('')}</div>`;
     b += `<div class="list" style="margin-top:14px">${by('a').filter(i => !vu.includes(i)).map(i => `<button class="edit" style="border:0;border-bottom:1px solid var(--line);background:none;text-align:left;min-height:52px" data-a="piece" data-v="${esc(i)}"><span style="font-size:17px">${esc(C.name(i))}</span><strong style="font-size:22px">${nb(i)}</strong></button>`).join('')}</div>`; }
   return b;
 }
