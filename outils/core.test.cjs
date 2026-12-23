@@ -19,6 +19,10 @@ test('un tube enlevé sort du calcul, sa boule aussi quand plus rien ne la tient
   p.hide = ['w:0:0:0', 'v:0:0:0', 'd:0:0']; const e = C.calc(p);
   assert.deepEqual([e['s|boule'], e['t|500|'], e['t|350|'], e['s|pied']], [7, 3, 6, 3]);
 });
+test('un tube fendu, un pied d’angle ou un plateau remplacent la pièce qui manque', () => {
+  const f = C.fit({ 't|750|': 4, 's|pied': 4 }, { 't|750|': 3, 't|750|trou': 2, 's|pied': 1, 's|pied-angle': 2 });
+  assert.deepEqual(f.lack, { 's|pied': 1 }); assert.equal(f.parts['t|750|trou'], 1); assert.equal(f.left['t|750|trou'], 1);
+});
 if (S) {
   test('fichier valide', () => assert.ok(C.valid(S)));
   test('le calcul retrouve boules, tubes et panneaux des meubles réels', () => {
@@ -35,7 +39,8 @@ if (S) {
     assert.deepEqual(l('p3'), { 't|350|': 14 });
   });
   test('idées : ce qui est annoncé faisable l’est vraiment', () => {
-    const r = C.ideas(S.libre); assert.ok(r.length); for (const i of r) assert.deepEqual(C.lacking(C.calc(i.plan), S.libre), i.lack);
-    console.log(r.map(i => [i.key, i.plan.cols.length, i.plan.rows.length, i.miss]));
+    const r = C.suggest(S.libre).list; assert.ok(r.length > 20);
+    for (const i of r) { assert.equal(C.sum(C.calc(i.plan)), C.sum(i.parts)); for (const k in i.parts) assert.ok(i.parts[k] <= (S.libre[k] || 0) + (i.lack[k] || 0), k); }
+    const left = { ...S.libre }, c = C.clearOut(S.libre); assert.ok(c.list.length > 1); for (const i of c.list) for (const k in i.parts) assert.ok((left[k] -= i.parts[k]) >= 0, k);
   });
 }

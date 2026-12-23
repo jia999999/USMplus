@@ -12,7 +12,7 @@ let L = load(KEY, null), S;
 if (!L || !C.valid(L.data)) L = { data: window.SEED ? copy(window.SEED) : EMPTY(), rev: 0, dirty: true };
 S = L.data; S.journal ||= [];
 let undo = null, srv = load(CFG, null), status = '';
-const U = { tab: 'pieces', sub: 'tubes', free: true, col: '', m: null, p: null, build: null, tray: [], qty: 1,
+const U = { tab: 'pieces', sub: 'tubes', free: true, col: '', m: null, p: null, build: null, tray: [], qty: 1, type: '', maxi: {}, dem: '', prio: true,
   pick: { fam: 't', len: 350, trou: false, col: 'Blanc', size: '35|75', v: '', s: 'boule' } };
 const firstM = () => (S.meubles.find(m => m.plan) || S.meubles[0])?.id;
 U.m = firstM();
@@ -146,12 +146,55 @@ function vProjets() {
   if (U.build) return vBuild();
   if (U.p) { const p = S.projets.find(x => x.id === U.p); if (p) return vProjet(p); U.p = null; }
   const rows = S.projets.map(p => { const st = C.projectState(S, p.id), n = C.sum(st.lack); return `<button class="item" data-a="p" data-v="${p.id}">${p.plan ? drawing(p.plan, 96, 70, { edge: .8, feet: feet(st.need) }) : '<div class="ghost" style="width:90px">?</div>'}<span><b>${esc(p.nom)}</b><span class="soft">${pl(C.sum(st.need), 'pièce')}</span></span><span style="font-weight:700;text-align:right" class="${n ? 'bad' : ''}">${n ? 'Manque ' + n : 'Complet'}</span></button>`; }).join('');
-  const have = {}; for (const i in S.libre) have[i] = S.libre[i];
-  const res = U.keep ? S.projets.reduce((a, p) => C.add(a, C.partsOf(p)), {}) : {}, id = C.ideas(have, { reserve: res }); U.ideas = id;
   return `<div class="row"><h1>Projets</h1><button class="btn dark" data-a="new">+ Nouveau</button></div><div class="duo projets"><div class="g"><div class="list" style="margin-top:12px">${rows || '<p>Aucun projet. Crée le premier avec « Nouveau ».</p>'}</div>${S.projets.length > 1 ? '<small style="display:block;margin-top:8px">Le stock est réservé dans cet ordre : le premier projet se sert d’abord.</small>' : ''}</div><div class="d">
-  <div class="scene"><h2>Que monter avec mon stock ?</h2><label class="ck"><input type="checkbox" data-c="keep" ${U.keep ? 'checked' : ''}><span>Garder de côté les pièces de mes projets</span></label>
-  <div class="cards">${id.map((x, i) => `<button class="card" data-a="idea" data-v="${i}" style="background:var(--bg);border-color:var(--bg)">${drawing(x.plan, 140, 96, { lack: tubeLack(x.lack), edge: .9, feet: [4, 0] })}<b>${dimTxt(x.plan)}</b><span class="${x.miss ? 'bad' : ''}">${x.miss ? 'Il manque ' + Object.entries(x.lack).map(([k, n]) => n + ' × ' + C.name(k).toLowerCase()).join(', ') : 'Faisable maintenant'}</span></button>`).join('') || '<p style="grid-column:1/-1">Pas assez de pièces libres pour une forme simple.</p>'}</div></div></div></div>`;
+  ${vIdees()}</div></div>`;
 }
+/* ---------- Que monter avec mon stock ? ---------- */
+// Le calcul tourne à part (« worker ») : l'app reste fluide, et une réponse déjà calculée est gardée tant que le stock ne change pas
+const SUG = (() => { const got = new Map(), wait = new Set(); let w = null, dead = false;
+  const done = (k, res) => { wait.delete(k); if (got.size > 30) got.clear(); got.set(k, res); if (sheetOpen()) { U.stale = true; fillRest(); } else if (U.tab === 'projets' && !U.build && !U.p) render(); };
+  const run = (fn, a) => fn === 'clearOut' ? C.clearOut(a[0], a[1]) : C.suggest(a[0], { max: a[1], ...a[2] });
+  const start = () => { try { const src = [...document.scripts].find(s => /core\.js/.test(s.src)).src; w = new Worker(URL.createObjectURL(new Blob([`importScripts(${JSON.stringify(src)});onmessage=e=>{const[k,fn,a]=e.data;postMessage([k,fn==='clearOut'?Core.clearOut(a[0],a[1]):Core.suggest(a[0],{max:a[1],...a[2]})])}`], { type: 'text/javascript' })));
+    w.onmessage = e => done(...e.data); w.onerror = () => { dead = true; w = null; wait.clear(); if (U.tab === 'projets' && !U.build && !U.p) render(); }; } catch { dead = true; } };
+  return (fn, a) => { const k = fn + JSON.stringify(a); if (got.has(k)) return got.get(k); if (!wait.has(k)) { wait.add(k); if (!w && !dead) start(); if (w) w.postMessage([k, fn, a]); else setTimeout(() => done(k, run(fn, a)), 30); } return null; }; })();
+const MAXI = { W: ['Largeur', [50, 75, 100, 125, 150, 200]], H: ['Hauteur', [40, 50, 75, 100, 150]], D: ['Profondeur', [25, 35, 50]] };
+const stockFor = () => { const m = S.meubles.find(x => x.id === U.dem); return C.clean(C.add(U.keep ? C.fit(S.projets.reduce((a, p) => C.add(a, C.partsOf(p)), {}), S.libre).left : S.libre, m ? m.parts : {})); };
+const lackTxt = l => Object.entries(l).map(([k, n]) => n + ' × ' + C.name(k).toLowerCase()).join(', ');
+const traits = i => { const v = Object.entries(i.plan.faces), col = [...new Set(v.map(([, x]) => x.split('|')[0]))], n = v.filter(([, x]) => /porte/.test(x)).length;
+  return [col.map(c => c.toLowerCase()).join(' et '), n && pl(n, 'porte'), v.some(([k, x]) => k[0] === 'b' && /trou/.test(x)) && 'fond troué'].filter(Boolean).join(', '); };
+const ideaCard = (i, a, v) => `<button class="card" data-a="${a}" data-v="${v}" style="background:var(--bg);border-color:var(--bg)">${drawing(i.plan, 140, 96, { lack: tubeLack(i.lack), edge: .9, feet: feet(i.parts) })}<small>${C.TYPES[i.type]}</small><b>${dimTxt(i.plan)}</b><small style="display:block">${esc(traits(i))}</small><span class="${i.miss ? 'bad' : ''}">${i.miss ? 'Il manque ' + esc(lackTxt(i.lack)) : 'Faisable maintenant'}</span></button>`;
+function vIdees() {
+  const have = stockFor(), max = Object.fromEntries(Object.entries(U.maxi).filter(x => x[1])), many = U.type === 'plusieurs', res = SUG(many ? 'clearOut' : 'suggest', [have, max]), nf = Object.keys(max).length + (U.dem ? 1 : 0) + (U.keep ? 1 : 0);
+  const chip = (k, n) => `<button class="chip${U.type === k ? ' on' : ''}" data-a="itype" data-v="${k}" aria-pressed="${U.type === k}">${n}</button>`;
+  let b = `<div class="scene"><div class="row"><h2>Que monter avec mon stock ?</h2></div><div class="types">${chip('', 'Tout')}${chip('plusieurs', 'Plusieurs à la fois')}${Object.entries(C.TYPES).map(([k, n]) => chip(k, n)).join('')}</div>
+  <button class="link" data-a="iopt" aria-expanded="${!!U.opt}">${U.opt ? 'Masquer les options' : 'Place disponible et options'}${nf ? ` (${nf})` : ''}</button>`;
+  if (U.opt) b += `<div class="three opts">${Object.entries(MAXI).map(([k, [n, l]]) => `<label class="f">${n} max<select data-c="maxi" data-i="${k}"><option value="">Libre</option>${l.map(x => `<option value="${x}" ${+U.maxi[k] === x ? 'selected' : ''}>${x} cm</option>`).join('')}</select></label>`).join('')}</div>
+    <label class="f">Et si je démonte<select data-c="idem"><option value="">Aucun meuble</option>${S.meubles.map(m => `<option value="${m.id}" ${U.dem === m.id ? 'selected' : ''}>${esc(m.nom)}</option>`).join('')}</select></label>
+    <label class="ck"><input type="checkbox" data-c="keep" ${U.keep ? 'checked' : ''}><span>Garder de côté les pièces de mes projets</span></label>`;
+  if (!res) return b + '<p class="soft" role="status">Je cherche les meilleures combinaisons…</p></div>';
+  if (many) { U.ideas = res.list; const n = C.sum(have) - C.sum(res.left);
+    return b + (res.list.length ? `<p style="margin:6px 0 0"><b>${res.list.length > 1 ? `Ces ${res.list.length} meubles sont montables en même temps.` : 'Un seul meuble tient avec ce stock.'}</b> <span class="soft">Ils utilisent ${pl(n, 'pièce')}.</span></p><div class="cards">${res.list.map((x, i) => ideaCard(x, 'idea', i)).join('')}</div>${res.list.length > 1 ? `${S.projets.length && !U.keep ? prio(S.projets.map(p => p.nom)).replace('Le faire', 'Les faire') : ''}<button class="btn" style="margin-top:14px" data-a="iall">En faire des projets</button>` : ''}` : '<p>Pas assez de pièces libres pour ces dimensions.</p>') + '</div>'; }
+  const l = U.type ? res.list.filter(i => i.type === U.type) : C.mix(res.list), lim = U.more ? 99 : 8; U.ideas = l; const y = res.buy;
+  if (y) U.buy = y.best;
+  return b + `<div class="cards">${l.slice(0, lim).map((x, i) => ideaCard(x, 'idea', i)).join('') || `<p style="grid-column:1/-1">Rien de possible pour ${U.type ? `« ${C.TYPES[U.type]} »` : 'ces dimensions'}, même en achetant quelques pièces.</p>`}</div>${l.length > lim ? `<button class="btn" style="margin-top:14px" data-a="imore">Voir ${pl(l.length - lim, 'autre')}</button>` : ''}
+  ${y ? `<button class="tip" data-a="ibuy"><small>À acheter en priorité</small><b>${y.n} × ${esc(C.name(y.id).toLowerCase())}</b><span>${y.opens > 1 ? `Avec ${y.n > 1 ? 'ces pièces' : 'cette pièce'}, au moins ${y.opens} formats de plus deviennent possibles` : 'Un format de plus devient possible'}, par exemple : ${C.TYPES[y.best.type].toLowerCase()} de ${dimTxt(y.best.plan)}.</span></button>` : ''}</div>`;
+}
+// Fiche d'une idée : couleurs, pièces, et ce que le reste permet encore
+function sIdee() { const i = U.idea, have = stockFor(), vs = C.versions(i, have); U.vers = vs;
+  const same = v => JSON.stringify(v.plan.faces) === JSON.stringify(i.plan.faces), test = C.rivals(S, { id: '?', nom: '', plan: i.plan, fixe: i.parts, demonte: U.dem ? [U.dem] : [] }), clash = i.miss ? [] : test;
+  sheet(`<h2>${C.TYPES[i.type]}</h2><div class="soft">${dimTxt(i.plan)}, ${esc(traits(i))}</div>${drawing(i.plan, 350, 230, { lack: tubeLack(i.lack), feet: feet(i.parts) })}
+  <b class="${i.miss ? 'bad' : ''}">${i.miss ? 'Il manque ' + esc(lackTxt(i.lack)) : 'Tu as toutes les pièces'}</b>${clash.length ? prio(clash) : ''}
+  ${vs.length > 1 ? `<div class="sw" role="group" aria-label="Couleurs">${vs.map((v, n) => `<button class="dot${same(v) ? ' on' : ''}" data-a="iver" data-v="${n}" aria-label="${esc(traits(v))}" aria-pressed="${same(v)}" style="background:${C.COLORS[v.main][0]}"></button>`).join('')}</div>` : ''}
+  <button class="btn big dark" style="margin-top:16px" data-a="iproj">En faire un projet</button><button class="btn big" style="margin-top:10px" data-a="iedit">Modifier le dessin</button>
+  <div class="sec"><h2>Pièces utilisées</h2><div style="margin-top:12px">${composition(i.parts)}</div></div>
+  <div id="reste"></div>`); fillRest(); }
+function fillRest() { const e = $('#reste'); if (!e || !U.idea) return; const res = SUG('suggest', [U.idea.left, {}, { most: 0, per: 2 }]); U.rest = res ? C.mix(res.list).slice(0, 4) : [];
+  e.innerHTML = !res ? '<p class="soft">Je regarde ce que le reste permet…</p>' : U.rest.length ? `<div class="sec"><h2>Et avec ce qui reste</h2><div class="cards">${U.rest.map((x, n) => ideaCard(x, 'irest', n)).join('')}</div></div>` : ''; }
+const et = l => l.length > 1 ? l.slice(0, -1).join(', ') + ' et ' + l.at(-1) : l[0];
+const prio = l => `<label class="ck"><input type="checkbox" data-c="prio" ${U.prio ? 'checked' : ''}><span>Le faire avant ${esc(et(l))} <small style="display:block">Des pièces sont prévues pour les deux : le premier de la liste se sert d’abord.</small></span></label>`;
+const enter = l => S.projets = U.prio ? [...l, ...S.projets] : [...S.projets, ...l];
+const freeName = n => { const has = x => S.projets.concat(S.meubles, U.names || []).some(p => p.nom === x); let k = 1, x = n; while (has(x)) x = `${n} ${++k}`; return x; };
+const newProject = i => ({ id: uid('p'), nom: freeName(C.TYPES[i.type]), plan: copy(i.plan), fixe: copy(i.parts), demonte: U.dem ? [U.dem] : [] });
 const tubeLack = l => { const o = {}; for (const i in l) { const p = C.parse(i); if (p.fam === 't' && !p.v) o[p.len] = l[i]; } return o; };
 function vProjet(p) {
   const st = C.projectState(S, p.id), n = C.sum(st.lack), ids = C.sorted(Object.keys(st.lack)), miss0 = Object.keys(st.lack0);
@@ -258,7 +301,11 @@ const A = {
     if (e.stock) { const lack = Object.keys(diff).filter(i => diff[i] > (S.libre[i] || 0)); if (lack.length) return toast('Pas assez en stock : ' + lack.map(C.name).join(', ')); }
     close(); change(`${nom} modifié`, () => { if (e.stock) S.libre = C.add(S.libre, diff, -1); m.nom = nom; m.parts = parts; }); },
   p: v => { U.p = v || null; render(1); },
-  new: () => startBuild({ kind: 'new', nom: '' }), idea: v => startBuild({ kind: 'new', nom: '', plan: U.ideas[v].plan }),
+  new: () => startBuild({ kind: 'new', nom: '' }), idea: v => { U.idea = U.ideas[v]; sIdee(); }, ibuy: () => { U.idea = U.buy; sIdee(); }, irest: v => { U.idea = U.rest[v]; $('#sheet').firstChild.scrollTop = 0; sIdee(); }, iver: v => { U.idea = U.vers[v]; sIdee(); },
+  itype: v => { U.type = v; U.more = false; render(); }, iopt: () => { U.opt = !U.opt; render(); }, imore: () => { U.more = true; render(); },
+  iedit: () => { const i = U.idea; startBuild({ kind: 'new', nom: freeName(C.TYPES[i.type]), plan: i.plan }); },
+  iproj: () => { const p = newProject(U.idea); close(); U.p = p.id; change(`Projet ${p.nom} créé`, () => enter([p])); scrollTo(0, 0); },
+  iall: () => { U.names = []; const l = U.ideas.map(i => { const p = newProject(i); U.names.push(p); return p; }); U.names = null; change(`${l.length} projets créés`, () => enter(l)); scrollTo(0, 0); },
   shape: v => { const m = S.meubles.find(x => x.id === v); startBuild({ kind: 'm', id: v, nom: m.nom, plan: m.plan }); }, 'shape-p': v => { const p = S.projets.find(x => x.id === v); startBuild({ kind: 'p', id: v, nom: p.nom, plan: p.plan }); },
   dem: v => { const p = S.projets.find(x => x.id === U.p), d = new Set(p.demonte || []); d.has(v) ? d.delete(v) : d.add(v); p.demonte = [...d]; save(); render(); },
   buy: v => { const st = C.projectState(S, v), p = S.projets.find(x => x.id === v); clip(`${p.nom}, pièces à acheter :\n` + C.sorted(Object.keys(st.lack)).map(i => `- ${st.lack[i]} × ${C.name(i)}`).join('\n'), 'Liste copiée'); },
@@ -316,7 +363,7 @@ document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if (d.q) { const s = steps[d.q](d.v); s.set(Math.max(0, Math.round(+t.value) || 0)); t.value = s.get(); }
   else if (d.b) { holdName(); const P = U.build.plan; d.b === 'D' ? P.D = +t.value : P[d.b][+d.i] = +t.value; render(); }
-  else if (d.c === 'keep') { U.keep = t.checked; render(); } else if (d.c === 'trou') { U.pick.trou = t.checked; repick(); }
+  else if (d.c === 'keep') { U.keep = t.checked; render(); } else if (d.c === 'prio') U.prio = t.checked; else if (d.c === 'maxi') { U.maxi[d.i] = +t.value || 0; render(); } else if (d.c === 'idem') { U.dem = t.value; render(); } else if (d.c === 'trou') { U.pick.trou = t.checked; repick(); }
 });
 // Comme une app : ni pincement ni double-tap pour zoomer (Safari ignore le réglage de la page)
 for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault(), { passive: false });

@@ -198,35 +198,97 @@ const Core = (() => {
   const where = (S, id) => S.meubles.filter(m => m.parts[id]).map(m => [m.nom, m.parts[id]]);
   const total = (S, id) => (S.libre[id] || 0) + where(S, id).reduce((a, w) => a + w[1], 0);
 
-  // Idées : formes simples, ouvertes devant, essayées avec le stock disponible
-  function ideas(have, { reserve = {} } = {}) {
-    const stock = { ...have }; for (const i in reserve) stock[i] = Math.max(0, (stock[i] || 0) - reserve[i]);
-    const out = [], Ds = [35, 50, 25], Ws = [75, 50, 35], Hs = [35, 25, 17.5, 50];
-    for (const D of Ds) for (const W of Ws) for (const H of Hs) for (const n of [4, 3, 2, 1]) for (const cols of [2, 1]) {
-      if (cols > 1 && n > 2) continue;
-      const pl = { cols: Array(cols).fill(W), rows: Array(n).fill(H), D, off: {}, faces: {}, hide: [] };
-      const groups = {}; const want = [];
-      for (const [c, r] of cells(pl)) { const f = facesOf(c, r); want.push(f.bas, f.haut, f.gauche, f.droite, f.fond); }
-      for (const k of new Set(want)) { pl.faces[k] = 'Blanc'; const p = parse(faceId(pl, k)); (groups[`${p.a}|${p.b}`] ||= []).push(k); }
-      // une seule couleur par dimension quand c'est possible, sinon on mélange
-      let short = 0;
-      for (const g in groups) {
-        const [a, b] = g.split('|'), av = Object.keys(COLORS).map(c => [c, stock[panelId(c, a, b)] || 0]).filter(x => x[1]).sort((x, y) => (y[0] === 'Blanc') - (x[0] === 'Blanc') || y[1] - x[1]);
-        const one = av.find(x => x[1] >= groups[g].length); let list = one ? groups[g].map(() => one[0]) : av.flatMap(x => Array(x[1]).fill(x[0]));
-        short += Math.max(0, groups[g].length - list.length);
-        groups[g].forEach((k, i) => { pl.faces[k] = list[i] || 'Blanc'; });
-      }
-      const need = calc(pl), lack = lacking(need, stock), miss = sum(lack), d = dims(pl);
-      if (miss <= 3) out.push({ plan: pl, lack, miss, vol: d.W * d.D * d.H / 1000, key: `${W}x${D}x${H}` });
-    }
-    out.sort((a, b) => (a.miss > 0) - (b.miss > 0) || a.miss - b.miss || b.vol - a.vol);
-    const seen = {}, res = [];
-    for (const i of out) { if (seen[i.key]) continue; seen[i.key] = 1; res.push(i); if (res.length === 8) break; }
-    return res;
+  // Projets déjà enregistrés qui se serviraient avant celui-ci dans les mêmes pièces
+  const rivals = (S, p) => { const T = { ...S, projets: [...S.projets, p] }, st = projectState(T, p.id); return sum(st.lack) > sum(projectState({ ...S, projets: [p] }, p.id).lack) ? st.before.filter((_, i) => { const q = partsOf(S.projets[i]); return Object.keys(st.lack).some(k => q[k]); }) : []; };
+  /* ---------- Que monter avec le stock ? ----------
+     On essaie toutes les formes dont on a les tubes, puis on habille les meilleures : dessus et tablettes d'abord,
+     côtés, fonds, portes ; une rangée est toujours d'une seule couleur, et un meuble en a deux au maximum. */
+  const TYPES = { tele: 'Meuble télé', basse: 'Table basse', console: 'Console', biblio: 'Bibliothèque', etagere: 'Petite étagère', chevet: 'Chevet', rangement: 'Casier' };
+  const typeOf = (W, D, H) => H >= 105 ? 'biblio' : H >= 62 ? (W >= 66 ? 'console' : 'etagere') : W >= 100 ? 'tele' : H <= 42 && W >= 66 ? 'basse' : W <= 50 && H >= 35 ? 'chevet' : 'rangement';
+  // Pièces qui peuvent en remplacer une autre : tube fendu, pied d'angle, plateau
+  const spare = i => i[0] === 't' ? i + 'trou' : i === 's|pied' ? 's|pied-angle' : /^p\|[^|]+\|[^|]+\|[^|]+\|$/.test(i) ? i + 'plateau' : '';
+  function fit(need, stock) {
+    const left = { ...stock }, parts = {}, lack = {}, use = (i, n) => { const k = Math.min(n, Math.max(0, left[i] || 0)); if (k) { left[i] -= k; parts[i] = (parts[i] || 0) + k; } return n - k; };
+    const rest = Object.entries(need).map(([i, n]) => [i, use(i, n)]);   // chaque pièce exacte d'abord, les remplaçantes ensuite
+    for (const [i, n] of rest) { let r = n; if (r && spare(i)) r = use(spare(i), r); if (r) { lack[i] = r; parts[i] = (parts[i] || 0) + r; } }
+    return { parts, lack, miss: sum(lack), left: clean(left) };
   }
+  function dress(shape, main, stock) {
+    const { cols, rows, D } = shape, n = rows.length, C1 = cols.length, st = {}, faces = {}, used = new Set();
+    for (const i in stock) if (i[0] === 'p') st[i] = (st[i] || 0) + stock[i];
+    for (const i in stock) if (/\|plateau$/.test(i)) { const k = i.slice(0, -7); st[k] = (st[k] || 0) + stock[i]; }
+    const all = Object.keys(COLORS).filter(c => c !== main), full = { cols, rows, D, faces };
+    const palette = free => [main, ...all].filter(c => free || c === main || used.has(c) || used.size < 2);
+    const put = (keys, vars, free) => { for (const v of vars) for (const c of palette(free)) { const q = {}; for (const k of keys) { faces[k] = c + (v ? '|' + v : ''); const id = faceId(full, k); q[id] = (q[id] || 0) + 1; }
+      if (Object.keys(q).every(id => (st[id] || 0) >= q[id])) { for (const id in q) st[id] -= q[id]; used.add(c); return true; } }
+      for (const k of keys) delete faces[k]; return false; };
+    const X = [...cols.keys()], level = l => { const ks = X.map(c => `h:${c}:${l}`); if (!put(ks, [''], true) && !put(ks, ['troué'], true)) for (const k of ks) if (!put([k], [''], true)) { faces[k] = main; used.add(main); } };
+    level(n); level(0); for (let l = 1; l < n; l++) level(l);
+    let sides = 0, backs = 0, doors = 0; const S1 = [], B1 = [];
+    for (let r = 0; r < n; r++) {
+      if (rows[r] > 50) continue;   // grande hauteur : on laisse ouvert, comme une penderie
+      if (put([`v:0:${r}`, `v:${C1}:${r}`], ['', 'troué'])) { sides++; S1[r] = 1; }
+      for (let x = 1; x < C1; x++) put([`v:${x}:${r}`], ['intérieur', '']);
+      if (put(X.map(c => `b:${c}:${r}`), ['', 'troué'])) { backs++; B1[r] = 1; } }
+    for (let r = 0; r < n; r++) if (S1[r] && B1[r] && put(X.map(c => `f:${c}:${r}`), ['porte'])) doors += C1;
+    return { plan: { cols: [...cols], rows: [...rows], D, off: {}, hide: [], faces }, sides: sides / n, backs: backs / n, doors, tints: used.size };
+  }
+  function shapes(have, { W: mW = 999, H: mH = 999, D: mD = 999 } = {}, most) {
+    const sup = TUBES.map(l => (have[`t|${l}|`] || 0) + (have[`t|${l}|trou`] || 0)), ix = Object.fromEntries(TUBES.map((l, i) => [l / 10, i])), lens = TUBES.map(l => l / 10).filter(l => sup[ix[l]]);
+    const pan = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && (!p.v || p.v === 'plateau' || p.v === 'troué')) pan[p.a + '|' + p.b] = (pan[p.a + '|' + p.b] || 0) + have[i]; }
+    const ws = lens.filter(l => l >= 25), hs = lens, colsL = [], rowsL = [];
+    for (const a of ws) { colsL.push([a], [a, a], [a, a, a]); for (const b of ws) if (b < a) colsL.push([a, b], [b, a, b], [a, b, a]); }
+    const grow = (r, i) => { if (r.length) rowsL.push(r); if (r.length < 5) for (let k = i; k < hs.length; k++) { const h = hs[k]; if (h > 50 && r.length || h <= 15 && (r.at(-1) <= 15)) continue; grow([...r, h], k); } };
+    grow([], 0); for (const h of [75, 66]) if (sup[ix[h]]) for (const r of rowsL.filter(r => r.length < 4 && r[0] <= 50 && r.reduce((a, b) => a + b, 0) >= 17)) rowsL.push([...r, h]);   // grande hauteur en haut
+    const boules = have['s|boule'] || 0, out = [], need = new Int16Array(TUBES.length);
+    for (const D of [50, 39.5, 35, 25]) { if (D > mD || !sup[ix[D]]) continue;
+      for (const cols of colsL) { const W = cols.reduce((a, b) => a + b, 0), C1 = cols.length; if (W > mW || W < D * .7 && D > 35) continue;
+        const dim = {}; for (const w of cols) { const k = Math.min(w, D) + '|' + Math.max(w, D); dim[k] = (dim[k] || 0) + 1; }
+        if (Object.keys(dim).some(k => !pan[k])) continue;
+        for (const rows of rowsL) { const n = rows.length, H = rows.reduce((a, b) => a + b, 0); if (H > mH || H < 17 || H > 5.7 * Math.min(D, W)) continue;
+          let miss = Math.max(0, 2 * (C1 + 1) * (n + 1) - boules); if (miss > most) continue;
+          for (const k in dim) miss += Math.max(0, dim[k] * (n + 1) - pan[k]); if (miss > most) continue;
+          need.fill(0); for (const w of cols) need[ix[w]] += 2 * (n + 1); need[ix[D]] += (C1 + 1) * (n + 1); for (const h of rows) need[ix[h]] += 2 * (C1 + 1);
+          for (let i = 0; i < need.length && miss <= most; i++) if (need[i] > sup[i]) miss += need[i] - sup[i];
+          if (miss > most) continue;
+          const kinds = new Set(rows).size, mixed = new Set(cols).size - 1, odd = [...cols, ...rows].filter(x => [39.5, 27.5, 66, 20, 15, 10].includes(x)).length;
+          out.push({ cols, rows, D, W, H, miss, type: typeOf(W, D, H), q: 3 * Math.log2(W * D * H / 1000) - mixed * 1.5 - Math.max(0, kinds - 2) * 2 - odd * .7 - miss * 2.5 }); } } }
+    return out;
+  }
+  const mains = have => { const o = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && !p.v) o[p.col] = (o[p.col] || 0) + have[i]; } return Object.keys(o).filter(c => o[c]).sort((a, b) => o[b] - o[a]); };
+  const finish = (sh, main, have) => { const d = dress(sh, main, have), f = fit(calc(d.plan), have);
+    return { plan: d.plan, ...f, type: sh.type, W: sh.W, D: sh.D, H: sh.H, main, doors: d.doors, q0: sh.q, score: sh.q + sh.miss * 2.5 + 4 * d.sides + 4 * d.backs + 1.6 * Math.min(3, d.doors) - Math.max(0, d.tints - 2) * 3 - (d.tints > 1 ? .5 : 0) - f.miss * 2.5 }; };
+  // Meilleures idées par type de meuble, sans deux fois presque le même format
+  function suggest(have, { max, most = 3, per = 8 } = {}) {
+    const by = {}, cols = mains(have).slice(0, 5); for (const s of shapes(have, max, most)) (by[s.type] ||= []).push(s);
+    const list = [], near = [];
+    for (const t in by) { by[t].sort((a, b) => b.q - a.q); const ok = by[t].filter(s => !s.miss).slice(0, 36), no = by[t].filter(s => s.miss).slice(0, 24), got = [];
+      for (const s of [...ok, ...no]) { let best = null; for (const c of cols) { const r = finish(s, c, have); if (r.miss <= most && (!best || r.score > best.score)) best = r; if (s.miss) break; } if (best) (got.push(best), best.miss && near.push(best)); }
+      got.sort((a, b) => (a.miss > 0) - (b.miss > 0) || b.score - a.score);
+      const kept = []; for (const g of got) { if (kept.length >= per) break; if (!kept.some(k => k.D === g.D && Math.abs(k.W - g.W) < 12 && Math.abs(k.H - g.H) < 12)) kept.push(g); }
+      // une proposition sur trois en couleur, quand le stock le permet
+      kept.forEach((k, i) => { if (i % 3 !== 1 || k.miss) return; const v = versions(k, have).filter(x => !x.miss && x.main !== k.main && x.score > k.score - k.q0 - 5)[0]; if (v) kept[i] = { ...v, score: k.score }; });
+      list.push(...kept); }
+    // la pièce qui, seule, débloquerait le plus de formats pour le moins d'achats
+    const m = {}; for (const g of near) { const k = Object.keys(g.lack); if (k.length === 1) (m[k[0]] ||= []).push(g); }
+    let buy = null; for (const id in m) for (let n = 1; n <= most; n++) { const g = m[id].filter(x => x.lack[id] <= n), opens = new Set(g.map(x => `${x.W}|${x.D}|${x.H}`)).size, w = opens / (n + .5); if (opens && (!buy || w > buy.w)) buy = { id, n, opens, w, best: g.sort((a, b) => b.score - a.score)[0] }; }
+    return { list, buy };
+  }
+  // « Tout » : les types à tour de rôle, le faisable d'abord
+  function mix(list) { const g = {}; for (const i of list) (g[i.type] ||= []).push(i); const o = [], q = Object.values(g).sort((a, b) => b[0].score - a[0].score); for (let k = 0; o.length < list.length; k++) for (const l of q) if (l[k]) o.push(l[k]); return o.sort((a, b) => (a.miss > 0) - (b.miss > 0)); }
+  // Même forme, autres couleurs possibles
+  function versions(idea, have) { const seen = new Set(), o = []; for (const c of mains(have)) { const r = finish({ cols: idea.plan.cols, rows: idea.plan.rows, D: idea.D, W: idea.W, H: idea.H, type: idea.type, q: 0, miss: 0 }, c, have), k = JSON.stringify(r.plan.faces); if (r.miss > idea.miss || seen.has(k) || !Object.values(r.plan.faces).some(f => f.startsWith(c))) continue; seen.add(k); o.push(r); } return o; }
+  // Plusieurs meubles en même temps : on prend chaque fois le meilleur meuble, plus ou moins gourmand, et on garde la série la plus réussie
+  function clearOut(have, max, count = 4) {
+    let win = null;
+    for (const greed of [.1, -.12, -.3]) { let left = clean(have), val = 0; const o = [], had = {};
+      for (let k = 0; k < count; k++) { const l = suggest(left, { max, most: 0, per: 5 }).list.filter(i => i.score > 17); if (!l.length) break;
+        const w = i => i.score + sum(i.parts) * greed - (had[i.type] || 0) * 6, b = l.reduce((a, x) => w(x) > w(a) ? x : a); had[b.type] = (had[b.type] || 0) + 1; val += b.score - 8; o.push(b); left = b.left; }
+      if (!win || val > win.val) win = { list: o, left, val }; }
+    return win; }
   const newPlan = () => ({ cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'h:0:0': 'Blanc', 'h:0:1': 'Blanc', 'v:0:0': 'Blanc', 'v:1:0': 'Blanc', 'b:0:0': 'Blanc' } });
   const valid = d => d && d.v === 1 && d.libre && typeof d.libre === 'object' && Array.isArray(d.meubles) && Array.isArray(d.projets)
     && [d.libre, ...d.meubles.map(m => m.parts)].every(o => o && Object.values(o).every(n => Number.isInteger(n) && n >= 0));
-  return { kind, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, ideas, newPlan, valid };
+  return { kind, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
