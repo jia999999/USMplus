@@ -196,6 +196,7 @@ const Core = (() => {
      Caisson à tiroirs : 24 × 31 × 33,5 cm, tiroirs plats dans un cadre fin, encoche au milieu, deux rainures autour de la boîte */
   const OBJ = { Noir: '#26282b', 'Gris clair': '#cbcdcb' };
   function objet(name) {
+    if (/^nuancier\b/i.test(name.trim())) return { type: 'nuancier' };
     if (/^martini glass?$/i.test(name.trim())) return { type: 'verre' };
     const f = /^inos 25 ?x ?35 ?x ?(10|20)(?: (gris clair|anthracite|noir))?( sans couvercle)?$/i.exec(name.trim()); if (f) return { type: 'feutre', haut: +f[1], col: /clair/i.test(f[2] || '') ? 'Gris clair' : 'Anthracite', couvercle: !f[3] };
     const m = /^inos c4(?: \((\d+)\))? (noir|gris clair)$/i.exec(name.trim()); if (!m) return null;
@@ -253,9 +254,22 @@ const Core = (() => {
     const bas = ech ? h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 : h - pad - (h - 2 * pad - 21 * k) / 2;
     return `<g transform="translate(${R(w / 2)} ${R(bas - 700 * u)})">${s}</g>`;
   }
+  // Nuancier : lames de 26,5 × 65 (en dixièmes de longueur), en éventail autour d'une vis ; angles et teintes relevés sur photo
+  const LAMES = [[37.5, '#8d8179'], [34.7, '#70102f'], [28, '#f2561f'], [23.9, '#d0960f'], [19.3, '#0e8a30'], [14.2, '#9297a1'], [9.3, '#222930'], [4.5, '#606567'], [.1, '#a6adb0'], [-3.5, '#ece9e1'], [-8, '#f8f8f6']];
+  function drawNuancier(o, { w, h, pad = 6, ech = false }) {
+    const k = ech ? Math.min((w - 2 * pad) / (24 + 33.5 * .37), (h - 2 * pad) / (31 + 33.5 * .27 + .8)) : Math.min((w - 2 * pad) / 18.6, (h - 2 * pad) / 19), u = k * 17 / 650, R = v => Math.round(v * 100) / 100, r = v => R(v * u);
+    const lame = `M${r(-32)} ${r(-45)}H${r(205)}a${r(14)} ${r(14)} 0 0 1 ${r(14)} ${r(14)}V${r(579)}a${r(14)} ${r(14)} 0 0 1 ${r(-14)} ${r(14)}H${r(-32)}a${r(14)} ${r(14)} 0 0 1 ${r(-14)} ${r(-14)}V${r(-31)}a${r(14)} ${r(14)} 0 0 1 ${r(14)} ${r(-14)}Z`;
+    let s = `<defs><linearGradient id="n-r" x1="0" y1="0" x2="1" y2=".5"><stop stop-color="#fff" stop-opacity=".2"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".1"/></linearGradient><linearGradient id="n-v" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fbfcfc"/><stop offset=".4" stop-color="#b9bec1"/><stop offset=".62" stop-color="#5e6467"/><stop offset="1" stop-color="#dfe3e4"/></linearGradient></defs>`;
+    // ombre au sol, puis chaque lame avec l'ombre qu'elle fait sur la précédente
+    for (const [a] of LAMES) s += `<path d="${lame}" transform="translate(${r(9)} ${r(14)}) rotate(${a})" fill="#17181a" fill-opacity=".045" stroke="#17181a" stroke-opacity=".035" stroke-width="${r(16)}" stroke-linejoin="round"/>`;
+    LAMES.forEach(([a, c], i) => { const b = i === LAMES.length - 1; s += (i ? `<path d="${lame}" transform="translate(${r(b ? -5 : -3)} ${r(3)}) rotate(${a})" fill="#000" fill-opacity="${b ? .2 : .16}"/>` : '') + `<g transform="rotate(${a})"><path d="${lame}" fill="${c}"/><path d="${lame}" fill="url(#n-r)" stroke="#fff" stroke-opacity=".3" stroke-width="${R(Math.max(.25, 1.4 * u))}"/></g>`; });
+    s += `<g transform="rotate(-8)"><path d="M${r(-22)} ${r(520)}H${r(195)}M${r(-22)} ${r(545)}H${r(110)}" stroke="#17181a" stroke-opacity=".28" stroke-width="${R(Math.max(.35, 5 * u))}"/><circle cx="${r(2)}" cy="${r(3)}" r="${r(25)}" fill="#17181a" fill-opacity=".22"/><circle r="${r(23)}" fill="url(#n-v)" stroke="#4d5356" stroke-width="${R(Math.max(.3, 1.6 * u))}"/><path d="M${r(-1)} ${r(-21)}V${r(21)}" stroke="#3c4245" stroke-width="${R(Math.max(.4, 5 * u))}"/><path d="M${r(-14)} ${r(-9)}A${r(17)} ${r(17)} 0 0 1 ${r(-6)} ${r(-16)}" stroke="#fff" stroke-width="${R(Math.max(.3, 4 * u))}" stroke-linecap="round"/></g>`;
+    const bas = ech ? h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 : h - pad - (h - 2 * pad - 18.4 * k) / 2;
+    return `<g transform="translate(${R(w / 2 + 52 * u)} ${R(bas - 622 * u)})">${s}</g>`;
+  }
   // Dessins à la même échelle : où commence l'objet, pour ne pas laisser de vide au-dessus des petits
-  function hautObjet(o, { w, h, pad = 6 }) { const k = Math.min((w - 2 * pad) / (24 + 33.5 * .37), (h - 2 * pad) / (31 + 33.5 * .27 + .8)), cm = o.type === 'verre' ? 21.4 : o.type === 'feutre' ? (o.haut === 20 ? 19 : 9.5) + 1 + 32.2 * .27 : (o.n === 2 ? 13.5 : 31) + 33.5 * .27; return Math.max(0, Math.floor(h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 - cm * k - pad)); }
-  function drawObjet(o, opt) { if (o.type === 'verre') return drawVerre(o, opt); return o.type === 'feutre' ? drawFeutre(o, opt) : drawTiroirs(o, opt); }
+  function hautObjet(o, { w, h, pad = 6 }) { const k = Math.min((w - 2 * pad) / (24 + 33.5 * .37), (h - 2 * pad) / (31 + 33.5 * .27 + .8)), cm = o.type === 'verre' ? 21.4 : o.type === 'nuancier' ? 18.6 : o.type === 'feutre' ? (o.haut === 20 ? 19 : 9.5) + 1 + 32.2 * .27 : (o.n === 2 ? 13.5 : 31) + 33.5 * .27; return Math.max(0, Math.floor(h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 - cm * k - pad)); }
+  function drawObjet(o, opt) { if (o.type === 'verre') return drawVerre(o, opt); if (o.type === 'nuancier') return drawNuancier(o, opt); return o.type === 'feutre' ? drawFeutre(o, opt) : drawTiroirs(o, opt); }
   function drawTiroirs(o, { w, h, pad = 6, ech = false }) {
     // le 2 tiroirs a les mêmes tiroirs que le 5, dans un caisson bas ; ech : tous à la même échelle, posés au même niveau
     const W = 24, H = o.n === 2 ? 13.5 : 31, D = 33.5, HR = ech ? 31 : H, dx = D * .37, dy = D * .27, q = .07, k = Math.min((w - 2 * pad) / (W + dx), (h - 2 * pad) / (HR + dy + .8)), R = v => Math.round(v * 100) / 100, dark = o.col === 'Noir', hex = OBJ[o.col], u = 'o-' + (dark ? 'n' : 'g');
