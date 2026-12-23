@@ -28,10 +28,11 @@ const Core = (() => {
   const add = (a, b, k = 1) => { const o = { ...a }; for (const i in b) { o[i] = (o[i] || 0) + k * b[i]; } return o; };
   const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n));
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
-  // ordre d'affichage : petites pièces, tubes du plus long au plus court, panneaux par couleur (tôles puis portes, de la plus petite à la plus grande)
+  // ordre d'affichage : petites pièces, tubes du plus long au plus court, panneaux par couleur (panneaux, plateaux, portes ; par petit côté puis grand côté)
+  const kind = v => /^porte/.test(v) ? 2 : /^plateau/.test(v) ? 1 : 0;
   const order = id => { const p = parse(id);
     return p.fam === 's' ? Object.keys(SMALL).indexOf(p.name) : p.fam === 't' ? 1000 - p.len + (p.v ? .5 : 0)
-      : p.fam === 'p' ? 2000 + Object.keys(COLORS).indexOf(p.col) * 1e5 + (/^porte/.test(p.v) ? 5e4 : 0) + p.a * p.b * 10 + (p.v ? 1 : 0) : 9e6; };
+      : p.fam === 'p' ? 2000 + Object.keys(COLORS).indexOf(p.col) * 1e5 + kind(p.v) * 3e4 + p.a * 200 + p.b + (p.v ? .5 : 0) : 9e6; };
   const sorted = ids => [...ids].sort((a, b) => order(a) - order(b) || a.localeCompare(b, 'fr'));
 
   /* Plan : { cols:[largeurs], rows:[hauteurs, du bas vers le haut], D: profondeur, off:{'c:r':1}, faces:{clé:'Couleur|variante'}, hide:[tubes absents] }
@@ -162,6 +163,6 @@ const Core = (() => {
   const newPlan = () => ({ cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'h:0:0': 'Blanc', 'h:0:1': 'Blanc', 'v:0:0': 'Blanc', 'v:1:0': 'Blanc', 'b:0:0': 'Blanc' } });
   const valid = d => d && d.v === 1 && d.libre && typeof d.libre === 'object' && Array.isArray(d.meubles) && Array.isArray(d.projets)
     && [d.libre, ...d.meubles.map(m => m.parts)].every(o => o && Object.values(o).every(n => Number.isInteger(n) && n >= 0));
-  return { COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, ideas, newPlan, valid };
+  return { kind, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, ideas, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
