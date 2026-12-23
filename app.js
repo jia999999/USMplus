@@ -29,6 +29,9 @@ const FIXES = [
     m.plan = { cols: [75, 75], rows: [50], D: 35, off: {}, hide: [], faces: { ...Object.fromEntries(['h:0:0', 'h:1:0', 'h:0:1', 'h:1:1'].map(k => [k, p.faces['v:0:0'] || 'Blanc'])), 'v:0:0': p.faces['h:0:0'] || 'Blanc', 'v:2:0': p.faces['h:0:0'] || 'Blanc' } }; }),
   // 2 : bureau 110 × 50 × 70, pas de tube en bas devant à la place des jambes (la liste des pièces en compte bien un de moins)
   d => d.projets.concat(d.meubles).forEach(m => { const p = m.plan, h = p && p.hide || []; if (p && '' + p.cols === '35,75' && p.D === 50 && h.includes('w:1:1:0') && h.includes('w:1:2:0') && !h.includes('w:1:0:0')) p.hide = [...h, 'w:1:0:0']; }),
+  // 3 : ordre voulu dans « Tous à la même échelle » ; un nom inconnu se place avant les deux derniers
+  d => { const o = ['bureau', 'meuble tele', 'penderie double', 'penderie simple', 'console entree', 'petit meuble entree', 'console vinyle', 'meuble salon', 'table basse', 'casier canape', 'cache pot', 'salle de bain', 'meuble cave', '', 'plateau', 'cuisine'],
+    n = m => { const i = o.indexOf(m.nom.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')); return i < 0 ? 13 : i; }; d.meubles.sort((a, b) => n(a) - n(b)); },
 ];
 // À lancer sur des données à jour (après la synchronisation), pour ne pas créer deux versions différentes
 function migrate() { const n = S.maj || 0; if (n >= FIXES.length || !hasData()) return; FIXES.slice(n).forEach(f => f(S)); S.maj = FIXES.length; save(); if (!U.build && !sheetOpen()) render(); else U.stale = true; }
@@ -117,7 +120,7 @@ function composition(parts) {
   <div class="mini">${g('p').map(i => `<div>${pane(i, .85)}<b style="font-size:16px">× ${parts[i]}</b> ${esc([C.parse(i).col === 'Blanc' ? '' : C.parse(i).col.toLowerCase(), C.parse(i).v].filter(Boolean).join(' '))}</div>`).join('')}</div>${g('a').map(i => `<div><b>× ${parts[i]}</b> ${esc(C.name(i))}</div>`).join('')}</div></div>`;
 }
 function vMeubles() {
-  const m = S.meubles.find(x => x.id === U.m) || S.meubles[0];
+  const m = S.meubles.find(x => x.id === U.m) || S.meubles.find(x => x.plan) || S.meubles[0];
   let b = `<div class="row"><h1>Meubles</h1><b>${pl(S.meubles.length, 'monté')}</b></div>`;
   if (!m) return b + `<div class="sec"><p>Aucun meuble pour l'instant. Quand tu montes un projet, il arrive ici.</p></div>`;
   b += '<div class="duo meubles"><div class="g">' + (m.plan ? drawing(m.plan, 350, 250, { feet: feet(m.parts) }) : `<div style="padding:30px 0 10px"><div class="ghost" style="width:100%;height:150px;font-size:16px"><span style="text-align:center">Je ne connais pas encore sa forme<br><button class="btn" style="margin-top:12px" data-a="shape" data-v="${m.id}">Dessiner ce meuble</button></span></div></div>`);
