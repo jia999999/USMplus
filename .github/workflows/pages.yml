@@ -28,7 +28,7 @@ jobs:
       - name: Préparer les fichiers de l'app
         run: |
           mkdir _site
-          cp index.html style.css core.js app.js sw.js manifest.webmanifest icon-*.png _site/
+          cp index.html style.css core.js app.js sw.js manifest.webmanifest icon-*.png chrome-*.webp _site/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
