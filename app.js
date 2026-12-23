@@ -41,6 +41,12 @@ const FIXES = [
   d => d.meubles.filter(m => /^meuble salon$/i.test(m.nom.trim())).forEach(m => { const B = 'Blanc', p = m.plan;
     if (!p) { m.plan = { cols: [75, 35, 75], rows: [50], D: 35, off: {}, hide: [], faces: Object.fromEntries([0, 1, 2].flatMap(c => [[`h:${c}:0`, B], [`h:${c}:1`, B], [`b:${c}:0`, B + '|bas']])) }; return; }
     for (const [c, r] of C.cells(p)) { const k = `b:${c}:${r}`; if (C.faceOk(p, k, 'bas')) p.faces[k] = (p.faces[k] || B).split('|')[0] + '|bas'; } }),
+  // 5 : Bureau, plateau coulissant de 35 × 75 posé devant dans une case de 50 de profondeur (déjà dans la liste, qui ne change pas)
+  d => d.projets.concat(d.meubles).forEach(m => { const p = m.plan, l = m.parts || m.fixe || {}, id = Object.keys(l).find(i => /\|35\|75\|plateau$/.test(i) && l[i]); if (!p || !id || '' + p.cols !== '35,75' || p.D !== 50) return;
+    const mis = Object.keys(p.faces).filter(k => /^p:1:/.test(k) && /\|plateau$/.test(p.faces[k]));
+    if (!mis.length) { if (!Object.keys(p.faces).some(k => k[0] === 'p')) p.faces[`p:1:${p.rows.length - 1}:0`] = id.split('|')[1] + '|plateau avant'; return; }
+    // déjà placé à la main en 50 × 75 : il redevient le 35 × 75, sans pièce en plus
+    for (const k of mis) { const c = p.faces[k].split('|')[0], g = `p|${c}|50|75|plateau`; p.faces[k] = c + '|plateau avant'; if (l[g] > 1) l[g]--; else delete l[g]; } }),
 ];
 // À lancer sur des données à jour (après la synchronisation), pour ne pas créer deux versions différentes
 function migrate() { const n = S.maj || 0; if (n >= FIXES.length || !hasData()) return; FIXES.slice(n).forEach(f => f(S)); S.maj = FIXES.length; save(); if (!U.build && !sheetOpen()) render(); else U.stale = true; }
@@ -300,7 +306,7 @@ const sol = P => (P.hide || []).filter(k => /^s:\d+:0:/.test(k)).sort().join(); 
 // plateaux coulissants de la case sélectionnée
 function trays(B, c, r) { const P = B.plan, pos = C.places(P.rows[r] || 0), [a, b] = [P.D, P.cols[c]].sort((x, y) => x - y), ok = pos.length && C.faceOk(P, `p:${c}:${r}:0`, 'plateau', 'Blanc');
   if (!P.rows.length) return '';
-  return `<h3 style="margin:22px 0 0">Plateau coulissant</h3>` + (!ok ? `<p class="soft" style="margin:6px 0 0">${pos.length ? `Il n’existe pas en ${fr(a)} × ${fr(b)}.` : 'Cette case est trop basse.'}</p>` : `<p class="soft" style="margin:6px 0 0">À l’intérieur de la case, entre la paroi de gauche et celle de droite.</p><div class="three" style="margin-top:10px">${pos.map(n => { const key = `p:${c}:${r}:${n}`, v = P.faces[key], [bg, ink] = v ? C.tint(v.split('|')[0]) : ['none', 'inherit']; return `<button class="chip" data-a="tray" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px">${pos.length > 1 ? ['En haut', 'Au milieu', 'En bas'][n] : 'Plateau'}</button>`; }).join('')}</div>`); }
+  return `<h3 style="margin:22px 0 0">Plateau coulissant</h3>` + (!ok ? `<p class="soft" style="margin:6px 0 0">${pos.length ? `Il n’existe pas en ${fr(a)} × ${fr(b)}.` : 'Cette case est trop basse.'}</p>` : `<p class="soft" style="margin:6px 0 0">À l’intérieur de la case, entre la paroi de gauche et celle de droite.${/\|plateau avant"/.test(B.was) && P.D > 35 ? ' Ici, un plateau de 35 de profondeur, posé devant.' : ''}</p><div class="three" style="margin-top:10px">${pos.map(n => { const key = `p:${c}:${r}:${n}`, v = P.faces[key], [bg, ink] = v ? C.tint(v.split('|')[0]) : ['none', 'inherit']; return `<button class="chip" data-a="tray" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px">${pos.length > 1 ? ['En haut', 'Au milieu', 'En bas'][n] : 'Plateau'}</button>`; }).join('')}</div>`); }
 const noSize = (P, k, glass) => { const [a, b] = C.faceDim(P, k).sort((x, y) => x - y); return `Le panneau ${glass ? 'en verre ' : ''}${fr(a)} × ${fr(b)} n’existe pas.`; };
 // après un changement de dimension : les panneaux qui n'existent pas partent, les portes et les troués impossibles deviennent des panneaux normaux
 function trim(P) { let n = 0, d = 0; for (const k of C.usedFaces(P)) { const [c, v] = P.faces[k].split('|'); if (C.faceOk(P, k, v, c)) continue; if (v && C.faceOk(P, k, '', c)) { P.faces[k] = c; d++; } else { delete P.faces[k]; n++; } }
@@ -369,7 +375,7 @@ const A = {
   tray: k => { const B = U.build, P = B.plan, F = P.faces, [, c, r] = k.split(':');
     if (F[k] && F[k].split('|')[0] === (B.col === C.VERRE ? F[k].split('|')[0] : B.col)) { delete F[k]; return render(); }
     if (B.col === C.VERRE) return toast('Le plateau coulissant n’existe pas en verre. Choisis une couleur.');
-    F[k] = B.col + '|plateau'; const f = C.facesOf(+c, +r); render(); if (!F[f.gauche] || !F[f.droite]) toast('Pense aux parois de gauche et de droite : les glissières s’y fixent.'); },
+    F[k] = B.col + (/\|plateau avant"/.test(B.was) && C.faceOk(P, k, 'plateau avant', B.col) ? '|plateau avant' : '|plateau'); const f = C.facesOf(+c, +r); render(); if (!F[f.gauche] || !F[f.droite]) toast('Pense aux parois de gauche et de droite : les glissières s’y fixent.'); },
   grow: v => { const P = U.build.plan, i = P[v].length; P[v].push(P[v][i - 1]);
     // la nouvelle rangée reprend les panneaux de la précédente
     for (const [k, f] of Object.entries(P.faces)) { const [t, a, b, n] = k.split(':').map((x, j) => j ? +x : x), z = n === undefined ? '' : ':' + n; if (v === 'rows') { if (t === 'h' ? b === i : b === i - 1) P.faces[`${t}:${a}:${b + 1}${z}`] = f; } else if (t === 'v' ? a === i : a === i - 1) P.faces[`${t}:${a + 1}:${b}${z}`] = f; } render(); },

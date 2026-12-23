@@ -118,3 +118,9 @@ test('plateaux coulissants dans le dessin', () => {
   const d = C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: deux }] }).projets[0].plan; assert.deepEqual(d.faces, deux.faces);
   assert.ok(C.draw(deux, { w: 300, h: 200 }).svg.length > C.draw(plan({}), { w: 300, h: 200 }).svg.length); assert.ok(!/NaN/.test(C.draw(deux, { w: 300, h: 200 }).svg));
 });
+test('plateau de 35 posé devant dans une case de 50 (Bureau)', () => {
+  const plan = f => ({ cols: [35, 75], rows: [35, 17.5, 17.5], D: 50, off: {}, hide: [], faces: f }), a = plan({ 'p:1:2:0': 'Blanc|plateau avant' }), k = 'p|Blanc|35|75|plateau';
+  assert.deepEqual([C.calc(a)[k], C.calc(a)['p|Blanc|50|75|plateau']], [1, undefined]); assert.deepEqual(C.suivre({ [k]: 1 }, plan({}), a), {});
+  assert.ok(C.faceOk(a, 'p:1:2:0', 'plateau avant', 'Blanc')); assert.ok(!C.faceOk(a, 'p:0:2:0', 'plateau avant', 'Blanc')); assert.ok(!C.faceOk({ ...a, D: 35 }, 'p:1:2:0', 'plateau avant', 'Blanc'));
+  assert.deepEqual(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: a }] }).projets[0].plan.faces, a.faces); assert.notEqual(C.draw(a, { w: 300, h: 200 }).svg, C.draw(plan({ 'p:1:2:0': 'Blanc|plateau' }), { w: 300, h: 200 }).svg);
+});

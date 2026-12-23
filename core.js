@@ -78,10 +78,11 @@ const Core = (() => {
   const places = h => h >= 25 ? [0, 1, 2] : h >= 15 ? [0] : [], hauteurPlateau = (h, n) => n === 0 ? h - 4.2 : n === 1 ? h / 2 + 1.7 : 5.4;
   const faceDim = (pl, key) => { const [t, x, y] = key.split(':'); return t === 'h' || t === 'p' ? [pl.D, pl.cols[x]] : t === 'v' ? [pl.D, pl.rows[y]] : [pl.rows[y], pl.cols[x]]; };   // façade : hauteur, largeur
   // variante « bas » : fond de 35 de haut posé en bas d'une case plus haute (le Meuble Salon)
-  const faceOk = (pl, key, v, col) => { const [a, b] = faceDim(pl, key); if (key[0] === 'p') { const [, , r, n] = key.split(':'); return v === 'plateau' && col !== VERRE && places(pl.rows[r] || 0).includes(+n) && PLATEAUX.includes(Math.min(a, b) + '|' + Math.max(a, b)); } return col === VERRE ? v === 'porte' ? key[0] === 'f' && vitreOk(b, a) : !v && VERRES.includes([a, b].sort((m, n) => m - n).join('|')) : v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : panelOk(a, b); };
+  // « plateau avant » : plateau de 35 de profondeur posé devant dans une case plus profonde (le Bureau)
+  const faceOk = (pl, key, v, col) => { const [a, b] = faceDim(pl, key); if (key[0] === 'p') { const [, , r, n] = key.split(':'); const p = v === 'plateau avant' ? a > 35 ? 35 : 0 : v === 'plateau' ? a : 0; return p > 0 && col !== VERRE && places(pl.rows[r] || 0).includes(+n) && PLATEAUX.includes(Math.min(p, b) + '|' + Math.max(p, b)); } return col === VERRE ? v === 'porte' ? key[0] === 'f' && vitreOk(b, a) : !v && VERRES.includes([a, b].sort((m, n) => m - n).join('|')) : v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : panelOk(a, b); };
   function faceId(pl, key) {
     const [col, v] = pl.faces[key].split('|'), [a, b] = faceDim(pl, key);
-    return v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v);
+    return v === 'plateau avant' ? panelId(col, 35, b, 'plateau') : v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v);
   }
   const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); places(pl.rows[r] || 0).forEach(n => ok.add(`p:${c}:${r}:${n}`)); }
     return Object.keys(pl.faces).filter(k => pl.faces[k] && ok.has(k)); };
@@ -184,12 +185,12 @@ const Core = (() => {
       return q + `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
     // plateau coulissant, d'après photo : tôle à plat avec un retour plié devant, entre deux glissières chromées vissées dans les parois
     const plateau = (c, r) => places(pl.rows[r] || 0).reverse().map(n => { const key = `p:${c}:${r}:${n}`; if (!has[key]) return '';
-      const x0 = X[c] + 1 * k, x1 = X[c + 1] - 1 * k, y = Y[r] - hauteurPlateau(pl.rows[r], n) * k, g = 1.3 * k, lip = 3.2 * k, hex = hexOf(key);
+      const x0 = X[c] + 1 * k, x1 = X[c + 1] - 1 * k, y = Y[r] - hauteurPlateau(pl.rows[r], n) * k, g = 1.3 * k, lip = 3.2 * k, hex = hexOf(key), fd = /avant$/.test(has[key]) ? Math.min(.97, .03 + 34 / pl.D) : .97;
       const Q = (x, l, z) => { const b = [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0]; return [x + (b[0] - x) * z, l + (b[1] - l) * z]; };
-      const top = [Q(x0 + g, y, .03), Q(x1 - g, y, .03), Q(x1 - g, y, .97), Q(x0 + g, y, .97)], av = [Q(x0 + g, y, .03), Q(x1 - g, y, .03), Q(x1 - g, y + lip, .03), Q(x0 + g, y + lip, .03)], fin = sh(Math.max(.35, .16 * k));
+      const top = [Q(x0 + g, y, .03), Q(x1 - g, y, .03), Q(x1 - g, y, fd), Q(x0 + g, y, fd)], av = [Q(x0 + g, y, .03), Q(x1 - g, y, .03), Q(x1 - g, y + lip, .03), Q(x0 + g, y + lip, .03)], fin = sh(Math.max(.35, .16 * k));
       const rail = (a, b) => { const q = [Q(a, y - .5 * k, .03), Q(b, y - .5 * k, .03), Q(b, y + lip + .5 * k, .03), Q(a, y + lip + .5 * k, .03)], m = (q[0][0] + q[1][0]) / 2;
         return `<path d="${path(q)}" fill="#b9bdbf" stroke="#33373a" stroke-width="${fin}"/>` + (k > 1.4 ? `<path d="M${sh(m)} ${sh(q[0][1] + .9 * k)}V${sh(q[2][1] - .9 * k)}" stroke="#33373a" stroke-opacity=".75" stroke-width="${sh(.36 * k)}"/><path d="M${sh(q[0][0] + .22 * k)} ${sh(q[0][1] + .3 * k)}V${sh(q[2][1] - .3 * k)}" stroke="#fff" stroke-opacity=".8" stroke-width="${sh(.18 * k)}"/>` : ''); };
-      const cote = [Q(x0, y - .5 * k, .03), Q(x0, y - .5 * k, .97), Q(x0 + g, y, .97), Q(x0 + g, y, .03)], ombre = [av[3], av[2], Q(x1 - g, y + lip + 2.2 * k, .03), Q(x0 + g, y + lip + 2.2 * k, .03)];
+      const cote = [Q(x0, y - .5 * k, .03), Q(x0, y - .5 * k, fd), Q(x0 + g, y, fd), Q(x0 + g, y, .03)], ombre = [av[3], av[2], Q(x1 - g, y + lip + 2.2 * k, .03), Q(x0 + g, y + lip + 2.2 * k, .03)];
       return (has[`b:${c}:${r}`] ? `<path d="${path(ombre)}" fill="${INK}" fill-opacity=".1"/>` : '') + `<path d="${path(cote)}" fill="#9da1a3" stroke="#33373a" stroke-opacity=".6" stroke-width="${fin}"/>`
         + `<path d="${path(top)}" fill="${hex}"/>` + tone(path(top), ['bas'], 1) + `<path d="${path(top)}" stroke="${INK}" stroke-opacity=".28" stroke-width="${fin}"/>`
         + `<path d="${path(av)}" fill="${hex}"/>` + tone(path(av), ['cote'], .55) + `<path d="${path(av)}" stroke="${INK}" stroke-opacity=".5" stroke-width="${fin}"/><path d="M${sh(av[0][0])} ${sh(av[0][1] + .2 * k)}H${sh(av[1][0])}" stroke="#fff" stroke-opacity=".7" stroke-width="${sh(.22 * k)}"/>`
