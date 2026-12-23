@@ -4,7 +4,8 @@ const Core = (() => {
   const COLORS = {
     Blanc: ['#fbfbf8', '#17181a'], Orange: ['#e2540c', '#ffffff'], Rouge: ['#a3171c', '#ffffff'], Noir: ['#1b1c1e', '#ffffff'],
     Beige: ['#d9c39a', '#17181a'], Marron: ['#54331f', '#ffffff'], 'Gris clair': ['#b9bcbb', '#17181a'], 'Gris foncé': ['#6c7073', '#ffffff'],
-    Anthracite: ['#383d41', '#ffffff'], Olive: ['#6f6a3a', '#ffffff'], Jaune: ['#f0b323', '#17181a'], Vert: ['#2c6b47', '#ffffff'], Bleu: ['#1f4e86', '#ffffff'],
+    Anthracite: ['#383d41', '#ffffff'], Olive: ['#6f6a3a', '#ffffff'], Jaune: ['#f0b323', '#17181a'], Vert: ['#2c6b47', '#ffffff'], Bleu: ['#1c5796', '#ffffff'], 'Bleu acier': ['#22344a', '#ffffff'],
+    Tiffany: ['#7fd3cb', '#17181a'], Rose: ['#eba6b9', '#17181a'],
   };
   const TUBES = [750, 660, 500, 395, 350, 275, 250, 200, 175, 150, 125, 100];
   const SMALL = { boule: 'Boule', connecteur: 'Connecteur', pied: 'Pied', 'pied-angle': "Pied d'angle", 'connecteur-boule': 'Connecteur de boules', 'support-penderie': 'Support de penderie' };
