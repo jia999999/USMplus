@@ -76,10 +76,9 @@ const Core = (() => {
   const grad = (id, x2, y2, ...st) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${st.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>`, INK = '#17181a';
   const DEFS = '<defs>' + grad('u-haut', 1, .5, [0, '#fff', .28], [.6, '#fff', 0], [1, INK, .03]) + grad('u-face', .3, 1, [0, '#fff', .12], [.5, '#fff', 0], [1, INK, .035]) + grad('u-cote', 0, 1, [0, INK, .13], [1, INK, .19])
     + grad('u-fond', 0, 1, [0, INK, .26], [.4, INK, .15], [1, INK, .1]) + grad('u-gauche', 1, 0, [0, INK, .09], [1, INK, .22]) + grad('u-bas', 0, 1, [0, INK, .15], [1, INK, .02])
-    // chrome poli : ciel clair en haut, horizon sombre, reflet du sol en bas
-    + grad('u-tube', 0, 1, ...[[0, '#7e8488'], [.1, '#b9bec2'], [.24, '#f1f3f4'], [.36, '#fff'], [.48, '#eceeef'], [.6, '#b4babe'], [.71, '#6d7378'], [.79, '#7f858a'], [.9, '#ccd0d3'], [1, '#83898d']].map(q => [...q, 1]))
-    + grad('u-manque', 0, 1, ...[[0, '#a83208'], [.14, '#e04c14'], [.34, '#ff9a6c'], [.5, '#ee5a1e'], [.76, '#b83808'], [.9, '#dd5722'], [1, '#962c06']].map(q => [...q, 1]))
-    + '<radialGradient id="u-boule" cx=".5" cy=".5" r=".5" fx=".36" fy=".28">' + [[0, '#fff'], [.22, '#fafbfb'], [.46, '#d3d7da'], [.68, '#9aa0a5'], [.84, '#676d72'], [.94, '#8b9196'], [1, '#6a7074']].map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('') + '</radialGradient></defs>';
+    // chrome : bande de lumière franche, puis horizon sombre, puis reflet du sol
+    + grad('u-tube', 0, 1, ...[[0, '#54585b'], [.08, '#8e9295'], [.17, '#d3d5d6'], [.25, '#fff'], [.44, '#fff'], [.5, '#a9acae'], [.58, '#45484b'], [.7, '#4f5254'], [.8, '#8f8e8a'], [.9, '#c0bdb6'], [.96, '#8f8d89'], [1, '#4b4e50']].map(q => [...q, 1]))
+    + grad('u-manque', 0, 1, ...[[0, '#8f2a05'], [.1, '#cf4310'], [.25, '#ffb594'], [.4, '#ff9c72'], [.52, '#e04f16'], [.62, '#a93207'], [.75, '#b93a0a'], [.9, '#e2622e'], [1, '#8a2804']].map(q => [...q, 1])) + '</defs>';
   function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na] = [0, 0] }) {
     const feet = nf + na;   // [pieds, pieds d'angle]
     const { W, H } = dims(pl), ox1 = pl.D * .37, oy1 = pl.D * .27, q0 = pl.D / (pl.D + 2.2 * Math.max(W, H) + 120);   // q0 : la profondeur rapetisse, comme à l'œil
@@ -90,21 +89,19 @@ const Core = (() => {
     const bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = pl.faces;
     const ends = key => { const [t, a, b, z] = key.split(':'); return t === 'w' ? [P(+a, b, +z), P(+a + 1, b, +z)] : t === 'd' ? [P(a, b, 0), P(a, b, 1)] : [P(a, b, +z), P(a, +b + 1, +z)]; };
     // tube de 19 mm et boule de 25 mm
-    const TW = Math.max(1.9 * k, 1.5 * edge), BW = Math.max(1.3 * k, .98 * edge), sh = n => Math.round(n * 100) / 100;
-    const line = key => { const [p, q] = ends(key), x = q[0] - p[0], y = q[1] - p[1], t = TW * (key.endsWith(':1') && key[0] !== 'd' ? 1 - q0 : 1);
-      return `<rect y="${sh(-t / 2)}" width="${R(Math.hypot(x, y))}" height="${sh(t)}" fill="url(#u-${bad.has(key) ? 'manque' : 'tube'})" transform="translate(${R(p[0])} ${R(p[1])})rotate(${sh(Math.atan2(y, x) * 180 / Math.PI)})"/>`; };
-    const ball = (x, l, z) => { const p = P(x, l, z).map(R), r = BW * (z ? 1 - q0 : 1), c = (dx, dy, m, f) => `<circle cx="${sh(p[0] + dx * r)}" cy="${sh(p[1] + dy * r)}" r="${sh(r * m)}" ${f}/>`;
-      // reflet du sol en bas, et l'ouverture de la boule vue de face
-      return c(0, 0, 1, 'fill="url(#u-boule)"') + (r > 2.4 ? `<path d="M${sh(p[0] - r * .55)} ${sh(p[1] + r * .6)}Q${p[0]} ${sh(p[1] + r * 1.05)} ${sh(p[0] + r * .62)} ${sh(p[1] + r * .52)}" stroke="#fff" stroke-opacity=".55" stroke-width="${sh(r * .13)}"/>` : '')
-        + (!z && r > 2.8 ? c(.03, .05, .3, 'fill="#fff" fill-opacity=".5"') + c(0, 0, .26, 'fill="#3a3f43"') + c(.03, .04, .17, 'fill="#15171a"') : ''); };
+    const TW = Math.max(1.9 * k, 1.5 * edge), BW = Math.max(1.38 * k, .98 * edge), sh = n => Math.round(n * 100) / 100;
+    const line = key => { const [p, q] = ends(key), x = q[0] - p[0], y = q[1] - p[1], d = key[0] === 'd', t = TW * (d ? 1 - q0 / 2 : key.endsWith(':1') ? 1 - q0 : 1);
+      // un tube de profondeur arrive devant la boule du fond, et s'arrête sur elle
+      const l = Math.hypot(x, y) - (d ? BW * .42 : 0);
+      return `<rect y="${sh(-t / 2)}" width="${R(l)}" height="${sh(t)}"${d ? ` rx="${sh(t * .16)}"` : ''} fill="url(#u-${bad.has(key) ? 'manque' : 'tube'})" transform="translate(${R(p[0])} ${R(p[1])})rotate(${sh(Math.atan2(y, x) * 180 / Math.PI)})"/>`; };
+    const ball = (x, l, z) => { const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<image href="chrome-schema${z ? '' : '-face'}.webp" x="${sh(p[0] - r)}" y="${sh(p[1] - r)}" width="${sh(2 * r)}" height="${sh(2 * r)}"/>`; };
     const path = pts => 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z';
-    const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l * d, (b[1] - a[1]) / l * d]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]); return [a[0] + u[0] + v[0], a[1] + u[1] + v[1]]; });
+    const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]), n = d / Math.max(.2, Math.abs(u[0] * v[1] - u[1] * v[0])); return [a[0] + (u[0] + v[0]) * n, a[1] + (u[1] + v[1]) * n]; });
     // tôle : sa face lisse arrive presque à fleur du tube (dessus, côtés, portes, fonds de case) ;
     // le creux du pli ne se voit que de l'intérieur, sur les parois
-    const quad = (pts, col, shades, op, fold) => { const d = path(inset(pts, TW * .37)), hex = (COLORS[col] || ['#ccc'])[0], ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`;
+    const quad = (pts, col, shades, op, fold) => { const d = path(pts), hex = (COLORS[col] || ['#ccc'])[0], ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`;
       return `<path d="${d}" fill="${hex}"/>` + shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('')
-        + (k > .9 ? ln(.38, INK, .5, .09) + (fold ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : '') : ''); };
-    const plain = key => { if (!has[key]) return ''; return `<path d="${path(corners(key))}" fill="${(COLORS[has[key].split('|')[0]] || ['#ccc'])[0]}"/>`; };
+        + (k > .9 ? ln(.54, INK, .28, .08) + (fold ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : '') : ''); };
     const corners = key => { const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), z = t === 'b' ? 1 : 0;
       return t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)] : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)]; };
     // tôle perforée : points en quinconce, espacés en centimètres
@@ -131,20 +128,17 @@ const Core = (() => {
     const at = new Set(cs.map(q => q.join(':'))), is = (c, r) => at.has(`${c}:${r}`);
     for (const [c, r] of cs) {
       const f = facesOf(c, r), e = new Set(edgesOf(pl, c, r).map(x => x[0])), L = (...a) => a.filter(x => e.has(x)).map(line).join('');
-      if (flat) { s += plain(f.bas) + [...e].map(line).join('') + face(f.bas, ['haut']) + [[c, 1], [c + 1, 1], [c, 0], [c + 1, 0]].map(([x, z]) => ball(x, 0, z)).join(''); continue; }
+      if (flat) { s += face(f.bas, ['haut']) + [...e].filter(x => x[0] === 'w').map(line).join('') + ball(c, 0, 1) + ball(c + 1, 0, 1) + [...e].filter(x => x[0] === 'd').map(line).join('') + ball(c, 0, 0) + ball(c + 1, 0, 0); continue; }
       const op = has[f.haut] ? 1 : .55, d = c + 1, u = r + 1;   // sans dessus, l'intérieur est plus clair
-      // l'intérieur : les tubes du fond, presque cachés par les tôles
-      s += L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`, `d:${c}:${r}`, `d:${d}:${r}`)
-        + face(f.fond, ['fond'], op, 1) + face(f.gauche, ['gauche'], op, !is(c - 1, r)) + face(f.bas, ['bas'], op) + [[c, u], [d, u], [c, r], [d, r]].map(([x, l]) => ball(x, l, 1)).join('')
-        // puis le côté droit et le dessus, qui le cachent
-        + plain(f.droite) + plain(f.haut) + (has[f.droite] ? L(`v:${d}:${r}:1`, `d:${d}:${r}`) : '') + L(`w:${c}:${u}:1`, `d:${c}:${u}`, `d:${d}:${u}`)
-        + plain(f.facade) + L(`v:${c}:${r}:0`, `v:${d}:${r}:0`, `w:${c}:${r}:0`, `w:${c}:${u}:0`)
-        // enfin leurs faces lisses, par-dessus le bord des tubes ; celles des cases voisines aussi, car elles partagent un tube
-        + face(f.droite, ['cote']) + (is(c, r - 1) && !is(d, r - 1) ? face(`v:${d}:${r - 1}`, ['cote']) : '')
-        + face(f.haut, ['haut']) + (is(c - 1, r) && !is(c - 1, u) ? face(`h:${c - 1}:${u}`, ['haut']) : '')
-        + (has[f.droite] ? ball(d, r, 1) : '') + ball(c, u, 1) + ball(d, u, 1)
-        + face(f.facade, ['face']) + (is(c - 1, r) ? face(`f:${c - 1}:${r}`, ['face']) : '') + (is(c, r - 1) ? face(`f:${c}:${r - 1}`, ['face']) : '')
-        + ball(c, r, 0) + ball(d, r, 0) + ball(c, u, 0) + ball(d, u, 0);
+      const B = (...a) => a.map(q => ball(...q)).join('');
+      // l'intérieur : tôles, tubes et boules du fond, puis les tubes qui viennent vers nous
+      s += face(f.fond, ['fond'], op, 1) + face(f.gauche, ['gauche'], op, !is(c - 1, r)) + face(f.bas, ['bas'], op)
+        + L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + B([c, u, 1], [d, u, 1], [c, r, 1], [d, r, 1]) + L(`d:${c}:${r}`, `d:${d}:${r}`)
+        // le côté droit et le dessus, qui cachent l'intérieur
+        + face(f.droite, ['cote']) + face(f.haut, ['haut']) + (has[f.droite] ? L(`v:${d}:${r}:1`) : '') + L(`w:${c}:${u}:1`)
+        + (has[f.droite] ? B([d, r, 1]) + L(`d:${d}:${r}`) : '') + B([c, u, 1], [d, u, 1]) + L(`d:${c}:${u}`, `d:${d}:${u}`)
+        // la façade
+        + face(f.facade, ['face']) + L(`v:${c}:${r}:0`, `v:${d}:${r}:0`, `w:${c}:${r}:0`, `w:${c}:${u}:0`) + B([c, r, 0], [d, r, 0], [c, u, 0], [d, u, 0]);
     }
     // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
     const base = []; for (const [c, r] of cs) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (!base.some(q => q[0] === x && q[1] === z)) base.push([x, z]);

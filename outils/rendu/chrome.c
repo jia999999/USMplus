@@ -41,7 +41,7 @@ static float map(V p) {
     float cap = smax(smax(r - .985f + .012f * cosf(a * 34) * ss(-2.2f, -2.35f, x), fabsf(x + 2.33f) - .27f, .12f), -1e3f, .01f) * .8f;
     float th = .44f + .022f * sinf(x * 46), sc = smax(mx(r - th, r - .46f + mx(0, x - 2.62f) * 1.1f), x - 2.72f, .02f); sc = mx(sc, 1.f - x); sc = smax(sc, -mx(hexa(v(p.y, 0, p.z), .19f), 2.5f - x), .015f) * .7f;
     float dk = mn(mn(cap, sc), in); mat = sl < dk ? 3 : 1; return mn(sl, dk); }
-  if (scene >= 4) {   // 4 : pied, 5 : pied d'angle ; base évasée, écrou à six pans, vis
+  if (scene == 4 || scene == 5) {   // 4 : pied, 5 : pied d'angle ; base évasée, écrou à six pans, vis
     p.y += .90f; float r = sqrtf(p.x * p.x + p.z * p.z), y = p.y, u = mx(0, mn(1, (y - .20f) / .42f));
     float prof = .985f - .60f * powf(u, .62f);                       // flanc concave
     float base = smax(smax(r - (y < .2f ? 1.f : prof), y - .66f, .03f), -y, .06f) * .62f;
@@ -60,6 +60,8 @@ static float map(V p) {
     knob = smax(knob, -slot, .03f); return mn(mn(knob, rim), base); }
   if (scene == 2) return sqrtf(p.y * p.y + p.z * p.z) - .76f;
   float rx = sqrtf(p.y * p.y + p.z * p.z), ry = sqrtf(p.x * p.x + p.z * p.z), rz = sqrtf(p.x * p.x + p.y * p.y);
+  if (scene == 8) return (inhole = 0, sqrtf(dot(p, p)) - 1.0f);   // boule des schémas, sans ouverture visible
+  if (scene == 7) { float d = sqrtf(dot(p, p)) - 1.0f, h = hole(p.z, rz), b = smax(d, -h, .05f); inhole = -h > d - .004f && d < -.02f; return b; }   // vue de face, ouverture vers nous
   float d = sqrtf(dot(p, p)) - 1.0f, h = mn(hole(p.x, rx), hole(p.z, rz));
   if (scene == 1) h = mn(h, hole(p.y, ry));
   float b = smax(d, -h, .035f); inhole = -h > d - .004f && d < -.02f;
@@ -78,7 +80,8 @@ static V env(V d) {
           + box(.95f, 1.22f, -.7f, 1.0f, .03f, az, el) * .95f            // bande à droite
           + box(-.38f, .75f, .72f, 1.12f, .035f, az, el) * 1.35f         // plafonnier
           + box(1.75f, 2.7f, -.5f, .9f, .12f, az, el) * .5f + box(-2.9f, -1.9f, -.4f, .8f, .15f, az, el) * .55f;
-  if (scene >= 4) a += .42f * (1 - ss(.5f, 1.3f, fabsf(az)));
+  if (scene >= 7) { a = box(-1.45f, .12f, .12f, 1.15f, .14f, az, el) * 1.7f + box(1.25f, 1.7f, -.5f, .7f, .12f, az, el) * .45f + .30f * ss(.0f, 1.3f, el) * (1 - .8f * ss(1.6f, 2.3f, fabsf(az))) + .09f; }
+  else if (scene >= 4) a += .42f * (1 - ss(.5f, 1.3f, fabsf(az)));
   if (scene == 3) a += (1 - ss(.55f, 1.25f, fabsf(az))) * (.16f + .62f * ss(-.55f, .5f, el + .22f * az)) * (el < .95f);   // grand réflecteur face à la poignée
   c = add(c, v(a, a, a * 1.015f)); return c; }
 static int march(V o, V d, float *t) { float s = *t; for (int i = 0; i < 240; i++) { float m = map(add(o, mul(d, s))); if (m < .0006f) { *t = s; return 1; } s += m * .75f; if (s > 14) return 0; } return 0; }
@@ -101,7 +104,7 @@ static V trace(V o, V d, int *hit) {
       float o1 = mx(0, mn(1, map(add(p, mul(n, .12f))) / .075f)), g = (.010f + .020f * mx(0, dot(n, L1)) + .010f * up) + .085f * s1 + .045f * s2 + fr * (.10f + .22f * up);
       g *= .45f + .55f * o1; V e = v(g, g * 1.01f, g * 1.05f); return add(col, v(k.x * e.x, k.y * e.y, k.z * e.z)); }
     float c = mx(0, -dot(n, d)), f = .86f + .14f * powf(1 - c, 5);
-    V tint = M == 2 ? v(.80f, .84f, .86f) : in && scene == 3 ? v(.05f, .05f, .052f) : in ? v(.60f, .55f, .50f) : v(f * .985f, f * .99f, f);
+    V tint = in && scene == 7 ? v(.16f, .16f, .165f) : M == 2 ? v(.80f, .84f, .86f) : in && scene == 3 ? v(.05f, .05f, .052f) : in ? v(.60f, .55f, .50f) : v(f * .985f, f * .99f, f);
     if (in) { float s = .05f * mx(0, dot(n, norm(add(Up, mul(F, -1))))); col = add(col, mul(k, s)); }
     k = v(k.x * tint.x, k.y * tint.y, k.z * tint.z); d = add(d, mul(n, 2 * dot(n, d) * -1)); o = add(p, mul(n, .004f)); }
   return add(col, mul(k, .03f)); }
@@ -113,6 +116,8 @@ int main(int c, char **a) {
   else if (!strcmp(a[1], "pied")) { scene = 4; eye = v(.32f, .27f, 1.0f); half = 1.17f; }
   else if (!strcmp(a[1], "pied-angle")) { scene = 5; eye = v(.32f, .27f, 1.0f); half = 1.17f; }
   else if (!strcmp(a[1], "connecteur")) { scene = 6; eye = v(.30f, .17f, 1.0f); half = 1.42f; }
+  else if (!strcmp(a[1], "schema-face")) { scene = 7; eye = v(.07f, .06f, 1.0f); half = 1.02f; }
+  else if (!strcmp(a[1], "schema")) { scene = 8; eye = v(.07f, .06f, 1.0f); half = 1.02f; }
   else { scene = 2; eye = v(.0f, .32f, 1.0f); half = .76f; }
   F = mul(norm(eye), -1); R = norm(cross(F, v(0, 1, 0))); Up = cross(R, F);
   unsigned char *o = malloc(W * H * 4);
