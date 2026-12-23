@@ -196,6 +196,7 @@ const Core = (() => {
      Caisson à tiroirs : 24 × 31 × 33,5 cm, tiroirs plats dans un cadre fin, encoche au milieu, deux rainures autour de la boîte */
   const OBJ = { Noir: '#26282b', 'Gris clair': '#cbcdcb' };
   function objet(name) {
+    if (/^chiffon\b/i.test(name.trim())) return { type: 'chiffon' };
     if (/^nuancier\b/i.test(name.trim())) return { type: 'nuancier' };
     if (/^martini glass?$/i.test(name.trim())) return { type: 'verre' };
     const f = /^inos 25 ?x ?35 ?x ?(10|20)(?: (gris clair|anthracite|noir))?( sans couvercle)?$/i.exec(name.trim()); if (f) return { type: 'feutre', haut: +f[1], col: /clair/i.test(f[2] || '') ? 'Gris clair' : 'Anthracite', couvercle: !f[3] };
@@ -267,9 +268,27 @@ const Core = (() => {
     const bas = ech ? h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 : h - pad - (h - 2 * pad - 18.4 * k) / 2;
     return `<g transform="translate(${R(w / 2 + 52 * u)} ${R(bas - 622 * u)})">${s}</g>`;
   }
+  // Chiffon plié en quatre, posé en biais (environ 22 × 11,5 cm plié) ; dessiné en millimètres
+  function drawChiffon(o, { w, h, pad = 6, ech = false }) {
+    const k = ech ? Math.min((w - 2 * pad) / (24 + 33.5 * .37), (h - 2 * pad) / (31 + 33.5 * .27 + .8)) : Math.min((w - 2 * pad) / 25, (h - 2 * pad) / 23), u = k / 10, R = v => Math.round(v * 100) / 100, p = s => s.replace(/-?(?:\d*\.)?\d+/g, v => R(v * u)), e = v => R(Math.max(.3, v * u));
+    // une épaisseur de tissu : côtés un peu irréguliers, coins doux ; d = débord du bout ouvert
+    const pli = (d, v = 1) => p(`M2 ${v}C40 ${-1.5 * v} 78 ${2.6 * v} 118 ${.6 * v}S190 ${-1.4 * v} ${218 + d} ${1.2 * v}Q${220 + d} 1.5 ${220 + d} 4C${218.4 + d} 34 ${222.5 + d} 62 ${220 + d} 88S${221.5 + d} 108 ${220 + d} 113Q${219.5 + d} 115 ${217 + d} 115C172 ${115 + 1.8 * v} 140 ${115 - 2 * v} 98 ${115 + v}S36 ${115 - 1.6 * v} 3 115.5Q.5 115.5 .4 113C-1.6 84 2.2 52 .4 26S0 6 .4 3Q.6 1.2 2 ${v}Z`);
+    let g = 11; const al = () => (g = g * 16807 % 2147483647) / 2147483647, poil = ['', '']; for (let i = 0; i < (ech ? 500 : 1500); i++) { const x = 4 + al() * 210, y = 4 + al() * 106, a = .7 + al() * .5, l = .8 + al() * 1.7; poil[i % 2] += `M${R(x * u)} ${R(y * u)}l${R(Math.cos(a) * l * u)} ${R(Math.sin(a) * l * u)}`; }
+    const deg = (id, x2, y2, ...s) => `<linearGradient id="c-${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${s.map(([a, c, q = 1]) => `<stop offset="${a}" stop-color="${c}" stop-opacity="${q}"/>`).join('')}</linearGradient>`;
+    let s = `<defs>${deg('a', 1, .4, [0, '#b5aba6'], [.35, '#aba19b'], [.7, '#a69c96'], [1, '#9c918b'])}${deg('b', 0, 1, [0, '#fff', .14], [.03, '#fff', 0], [.95, '#3a322e', 0], [1, '#3a322e', .24])}${deg('c', 1, 0, [0, '#3a322e', .16], [.012, '#3a322e', 0], [.485, '#3a322e', 0], [.496, '#3a322e', .16], [.504, '#fff', .2], [.52, '#fff', 0], [.8, '#fff', .04], [1, '#3a322e', .05])}</defs>`;
+    for (let i = 0; i < 6; i++) s += `<path d="${pli(3)}" transform="translate(${R(4 * u)} ${R(6 * u)})" fill="#17181a" fill-opacity=".045" stroke="#17181a" stroke-opacity=".03" stroke-width="${R((1 + i * 3) * u)}" stroke-linejoin="round"/>`;
+    // les épaisseurs du dessous dépassent un peu, chacune à sa façon
+    [[9, 2.6, 3.2, .9, -1.2, '#7d736e'], [3, .4, 2.6, -.5, .8, '#968b85'], [6.5, 1, 1.2, .35, -.7, '#8d827c']].forEach(([d, x, y, a, v, c]) => { s += `<path d="${pli(d, v)}" transform="translate(${R(x * u)} ${R(y * u)}) rotate(${a})" fill="${c}" stroke="#4d4541" stroke-opacity=".38" stroke-width="${e(.5)}"/>`; });
+    s += `<path d="${pli(0)}" transform="translate(${R(.8 * u)} ${R(1 * u)})" fill="#3a322e" fill-opacity=".28"/><path d="${pli(0)}" fill="url(#c-a)"/>`;
+    // taches douces de la peau du tissu, puis duvet très fin
+    for (let i = 0; i < 16; i++) { const x = 22 + al() * 176, y = 16 + al() * 82; for (const q of [1, .62, .3]) s += `<ellipse cx="${R(x * u)}" cy="${R(y * u)}" rx="${R((9 + i % 5 * 3) * q * u)}" ry="${R((7 + i % 4 * 2) * q * u)}" fill="${i % 2 ? '#fff' : '#3a322e'}" fill-opacity=".011"/>`; }
+    s += `<path d="${poil[0]}" stroke="#5f554f" stroke-opacity=".2" stroke-width="${e(.35)}"/><path d="${poil[1]}" stroke="#efe8e3" stroke-opacity=".2" stroke-width="${e(.35)}"/><path d="${pli(0)}" fill="url(#c-c)"/><path d="${pli(0)}" fill="url(#c-b)" stroke="#5c534e" stroke-opacity=".3" stroke-width="${e(.4)}"/>`;
+    const bas = ech ? h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 : h - pad - (h - 2 * pad - 22.4 * k) / 2;
+    return `<g transform="translate(${R(w / 2 - 57 * u)} ${R(bas - 226 * u)}) rotate(35)">${s}</g>`;
+  }
   // Dessins à la même échelle : où commence l'objet, pour ne pas laisser de vide au-dessus des petits
-  function hautObjet(o, { w, h, pad = 6 }) { const k = Math.min((w - 2 * pad) / (24 + 33.5 * .37), (h - 2 * pad) / (31 + 33.5 * .27 + .8)), cm = o.type === 'verre' ? 21.4 : o.type === 'nuancier' ? 18.6 : o.type === 'feutre' ? (o.haut === 20 ? 19 : 9.5) + 1 + 32.2 * .27 : (o.n === 2 ? 13.5 : 31) + 33.5 * .27; return Math.max(0, Math.floor(h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 - cm * k - pad)); }
-  function drawObjet(o, opt) { if (o.type === 'verre') return drawVerre(o, opt); if (o.type === 'nuancier') return drawNuancier(o, opt); return o.type === 'feutre' ? drawFeutre(o, opt) : drawTiroirs(o, opt); }
+  function hautObjet(o, { w, h, pad = 6 }) { const k = Math.min((w - 2 * pad) / (24 + 33.5 * .37), (h - 2 * pad) / (31 + 33.5 * .27 + .8)), cm = o.type === 'verre' ? 21.4 : o.type === 'chiffon' ? 22.8 : o.type === 'nuancier' ? 18.6 : o.type === 'feutre' ? (o.haut === 20 ? 19 : 9.5) + 1 + 32.2 * .27 : (o.n === 2 ? 13.5 : 31) + 33.5 * .27; return Math.max(0, Math.floor(h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 - cm * k - pad)); }
+  function drawObjet(o, opt) { if (o.type === 'verre') return drawVerre(o, opt); if (o.type === 'chiffon') return drawChiffon(o, opt); if (o.type === 'nuancier') return drawNuancier(o, opt); return o.type === 'feutre' ? drawFeutre(o, opt) : drawTiroirs(o, opt); }
   function drawTiroirs(o, { w, h, pad = 6, ech = false }) {
     // le 2 tiroirs a les mêmes tiroirs que le 5, dans un caisson bas ; ech : tous à la même échelle, posés au même niveau
     const W = 24, H = o.n === 2 ? 13.5 : 31, D = 33.5, HR = ech ? 31 : H, dx = D * .37, dy = D * .27, q = .07, k = Math.min((w - 2 * pad) / (W + dx), (h - 2 * pad) / (HR + dy + .8)), R = v => Math.round(v * 100) / 100, dark = o.col === 'Noir', hex = OBJ[o.col], u = 'o-' + (dark ? 'n' : 'g');

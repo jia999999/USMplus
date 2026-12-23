@@ -45,7 +45,7 @@ if (S) {
   });
 }
 test('caissons à tiroirs reconnus par leur nom', () => {
-  assert.deepEqual(C.objet('Inos C4 (5) noir'), { type: 'tiroirs', n: 5, col: 'Noir' }); assert.equal(C.objet('Inos C4 gris clair').col, 'Gris clair'); assert.equal(C.objet('Inos C4 (2) noir').n, 2); assert.deepEqual(C.objet('Inos 25 X 35 X 10'), { type: 'feutre', haut: 10, col: 'Anthracite', couvercle: true }); assert.ok(!/NaN|undefined/.test(C.drawObjet(C.objet('Inos 25 X 35 X 10'), { w: 150, h: 150, ech: true }))); for (const n of ['Martini Glas', 'Nuancier', 'Inos C4 (2) noir', 'Inos 25 X 35 X 10']) { assert.ok(!/NaN|undefined/.test(C.drawObjet(C.objet(n), { w: 150, h: 150, ech: true })), n); assert.ok(C.hautObjet(C.objet(n), { w: 150, h: 150 }) > 0, n); } assert.equal(C.objet('Chiffon'), null);
+  assert.deepEqual(C.objet('Inos C4 (5) noir'), { type: 'tiroirs', n: 5, col: 'Noir' }); assert.equal(C.objet('Inos C4 gris clair').col, 'Gris clair'); assert.equal(C.objet('Inos C4 (2) noir').n, 2); assert.deepEqual(C.objet('Inos 25 X 35 X 10'), { type: 'feutre', haut: 10, col: 'Anthracite', couvercle: true }); assert.ok(!/NaN|undefined/.test(C.drawObjet(C.objet('Inos 25 X 35 X 10'), { w: 150, h: 150, ech: true }))); for (const n of ['Martini Glas', 'Nuancier', 'Chiffon', 'Inos C4 (2) noir', 'Inos 25 X 35 X 10']) { assert.ok(!/NaN|undefined/.test(C.drawObjet(C.objet(n), { w: 150, h: 150, ech: true })), n); assert.ok(C.hautObjet(C.objet(n), { w: 150, h: 150 }) > 0, n); } assert.equal(C.objet('Tote bag'), null);
   assert.ok(!/NaN|undefined/.test(C.drawObjet(C.objet('Inos C4 (5) noir'), { w: 150, h: 150 })));
 });
 test('tailles de panneaux et de portes', () => {
