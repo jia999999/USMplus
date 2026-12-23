@@ -19,7 +19,7 @@ test('un tube enlevé sort du calcul, sa boule aussi quand plus rien ne la tient
   p.hide = ['w:0:0:0', 'v:0:0:0', 'd:0:0']; const e = C.calc(p);
   assert.deepEqual([e['s|boule'], e['t|500|'], e['t|350|'], e['s|pied']], [7, 3, 6, 3]);
 });
-test('un tube fendu, un pied d’angle ou un plateau remplacent la pièce qui manque', () => {
+test('un tube fendu ou un pied d’angle remplacent la pièce qui manque', () => {
   const f = C.fit({ 't|750|': 4, 's|pied': 4 }, { 't|750|': 3, 't|750|trou': 2, 's|pied': 1, 's|pied-angle': 2 });
   assert.deepEqual(f.lack, { 's|pied': 1 }); assert.equal(f.parts['t|750|trou'], 1); assert.equal(f.left['t|750|trou'], 1);
 });
@@ -54,6 +54,6 @@ test('tailles de panneaux et de portes', () => {
   for (const x of ['20|25', '20|75', '25|27.5', '27.5|75', '10|25', '50|75']) assert.ok(p.includes(x), x);
   for (const x of ['75|75', '10|10', '15|17.5', '17.5|20', '20|20', '17.5|27.5']) assert.ok(!p.includes(x), x);
   assert.deepEqual(d, ['17.5|50', '17.5|75', '25|50', '25|75', '35|35', '35|39.5', '35|50', '35|75', '39.5|50', '39.5|75']);
-  assert.equal(C.sizes('plateau').length, 7); assert.ok(C.sizes('plateau').every(x => p.includes(x)));
+  assert.equal(C.sizes('plateau').length, 6); assert.ok(C.sizes('plateau').every(x => p.includes(x)));
   assert.ok(C.doorOk(75, 35)); assert.ok(!C.doorOk(35, 75)); assert.ok(!C.doorOk(35, 39.5));
 });

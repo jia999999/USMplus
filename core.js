@@ -18,8 +18,8 @@ const Core = (() => {
   const COTES = [10, 15, 17.5, 20, 25, 27.5, 35, 39.5, 50, 75], PORTES = { 35: [35], 39.5: [35], 50: [17.5, 25, 35, 39.5], 75: [17.5, 25, 35, 39.5] };
   const panelOk = (x, y) => { const [a, b] = [+x, +y].sort((m, n) => m - n); return COTES.includes(a) && COTES.includes(b) && b >= 25 && a < 75 && !(b === 27.5 && a < 20); };
   const doorOk = (w, h) => (PORTES[w] || []).includes(+h);
-  // plateaux : tablettes intermédiaires et rayons coulissants du catalogue USM
-  const PLATEAUX = ['25|75', '35|39.5', '35|50', '35|75', '39.5|50', '50|50', '50|75'];
+  // plateaux : les coulissants du catalogue USM (la tablette fixe est une autre pièce)
+  const PLATEAUX = ['35|39.5', '35|50', '35|75', '39.5|50', '50|50', '50|75'];
   const sizes = v => { if (/^plateau/.test(v || '')) return [...PLATEAUX]; const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
   const parse = id => {
     const p = id.split('|');
@@ -254,8 +254,8 @@ const Core = (() => {
      côtés, fonds, portes ; une rangée est toujours d'une seule couleur, et un meuble en a deux au maximum. */
   const TYPES = { tele: 'Meuble télé', basse: 'Table basse', console: 'Console', biblio: 'Bibliothèque', etagere: 'Petite étagère', chevet: 'Chevet', rangement: 'Casier' };
   const typeOf = (W, D, H) => H >= 105 ? 'biblio' : H >= 62 ? (W >= 66 ? 'console' : 'etagere') : W >= 100 ? 'tele' : H <= 42 && W >= 66 ? 'basse' : W <= 50 && H >= 35 ? 'chevet' : 'rangement';
-  // Pièces qui peuvent en remplacer une autre : tube fendu, pied d'angle, plateau
-  const spare = i => i[0] === 't' ? i + 'trou' : i === 's|pied' ? 's|pied-angle' : /^p\|[^|]+\|[^|]+\|[^|]+\|$/.test(i) ? i + 'plateau' : '';
+  // Pièces qui peuvent en remplacer une autre : tube fendu, pied d'angle (un plateau coulissant ne remplace pas un panneau)
+  const spare = i => i[0] === 't' ? i + 'trou' : i === 's|pied' ? 's|pied-angle' : '';
   function fit(need, stock) {
     const left = { ...stock }, parts = {}, lack = {}, use = (i, n) => { const k = Math.min(n, Math.max(0, left[i] || 0)); if (k) { left[i] -= k; parts[i] = (parts[i] || 0) + k; } return n - k; };
     const rest = Object.entries(need).map(([i, n]) => [i, use(i, n)]);   // chaque pièce exacte d'abord, les remplaçantes ensuite
@@ -265,7 +265,6 @@ const Core = (() => {
   function dress(shape, main, stock) {
     const { cols, rows, D } = shape, n = rows.length, C1 = cols.length, st = {}, faces = {}, used = new Set();
     for (const i in stock) if (i[0] === 'p') st[i] = (st[i] || 0) + stock[i];
-    for (const i in stock) if (/\|plateau$/.test(i)) { const k = i.slice(0, -7); st[k] = (st[k] || 0) + stock[i]; }
     const all = Object.keys(COLORS).filter(c => c !== main), full = { cols, rows, D, faces };
     const palette = free => [main, ...all].filter(c => free || c === main || used.has(c) || used.size < 2);
     const put = (keys, vars, free) => { for (const v of vars) for (const c of palette(free)) { const q = {}; for (const k of keys) { faces[k] = c + (v ? '|' + v : ''); const id = faceId(full, k); q[id] = (q[id] || 0) + 1; }
@@ -284,7 +283,7 @@ const Core = (() => {
   }
   function shapes(have, { W: mW = 999, H: mH = 999, D: mD = 999 } = {}, most) {
     const sup = TUBES.map(l => (have[`t|${l}|`] || 0) + (have[`t|${l}|trou`] || 0)), ix = Object.fromEntries(TUBES.map((l, i) => [l / 10, i])), lens = TUBES.map(l => l / 10).filter(l => sup[ix[l]]);
-    const pan = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && (!p.v || p.v === 'plateau' || p.v === 'troué')) pan[p.a + '|' + p.b] = (pan[p.a + '|' + p.b] || 0) + have[i]; }
+    const pan = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && (!p.v || p.v === 'troué')) pan[p.a + '|' + p.b] = (pan[p.a + '|' + p.b] || 0) + have[i]; }
     const ws = lens.filter(l => l >= 25), hs = lens, colsL = [], rowsL = [];
     for (const a of ws) { colsL.push([a], [a, a], [a, a, a]); for (const b of ws) if (b < a) colsL.push([a, b], [b, a, b], [a, b, a]); }
     const grow = (r, i) => { if (r.length) rowsL.push(r); if (r.length < 5) for (let k = i; k < hs.length; k++) { const h = hs[k]; if (h > 50 && r.length || h <= 15 && (r.at(-1) <= 15)) continue; grow([...r, h], k); } };
