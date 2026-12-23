@@ -196,16 +196,16 @@ const Core = (() => {
      Caisson à tiroirs : 24 × 31 × 33,5 cm, tiroirs plats dans un cadre fin, encoche au milieu, deux rainures autour de la boîte */
   const OBJ = { Noir: '#26282b', 'Gris clair': '#cbcdcb' };
   function objet(name) {
-    const f = /^inos 25 ?x ?35 ?x ?(10|20)(?: (gris clair|anthracite|noir))?$/i.exec(name.trim()); if (f) return { type: 'feutre', haut: +f[1], col: /anthr|noir/i.test(f[2] || '') ? 'Anthracite' : 'Gris clair' };
+    const f = /^inos 25 ?x ?35 ?x ?(10|20)(?: (gris clair|anthracite|noir))?( sans couvercle)?$/i.exec(name.trim()); if (f) return { type: 'feutre', haut: +f[1], col: /clair/i.test(f[2] || '') ? 'Gris clair' : 'Anthracite', couvercle: !f[3] };
     const m = /^inos c4(?: \((\d+)\))? (noir|gris clair)$/i.exec(name.trim()); if (!m) return null;
     const n = +(m[1] || 5); if (![2, 5, 10].includes(n)) return null;
     return { type: 'tiroirs', n, col: /noir/i.test(m[2]) ? 'Noir' : 'Gris clair' };
   }
-  // Boîte Inos en feutre (22,3 × 32,2 × 9,5 ou 19 cm) : coins arrondis, bord clair, feutre chiné, petites fentes pour les séparations
+  // Boîte Inos en feutre (22,3 × 32,2 × 9,5 ou 19 cm) : coins arrondis, feutre chiné, petites fentes pour les séparations. Couvercle de 23 × 32,9 cm, bord pressé, quadrillage de 2 × 4
   function drawFeutre(o, { w, h, pad = 6, ech = false }) {
-    const W = 22.3, D = 32.2, H = o.haut === 20 ? 19 : 9.5, dx = D * .37, dy = D * .27, q = .07, kk = (a, b, c) => Math.min((w - 2 * pad) / (a + c * .37), (h - 2 * pad) / (b + c * .27 + .8)), k = ech ? kk(24, 31, 33.5) : kk(W, H, D), R = v => Math.round(v * 100) / 100;
+    const W = 22.3, D = 32.2, H = o.haut === 20 ? 19 : 9.5, dx = D * .37, dy = D * .27, q = .07, kk = (a, b, c) => Math.min((w - 2 * pad) / (a + c * .37), (h - 2 * pad) / (b + c * .27 + .8)), E = o.couvercle ? .95 : 0, k = ech ? kk(24, 31, 33.5) : kk(W + E * .7, H + E, D), R = v => Math.round(v * 100) / 100;
     const P = (x, y, z = 0) => { const t = z / D; return [(x + t * (dx + (W - x) * q)) * k, (-y - t * (dy + (H - y) * q)) * k]; }, pt = a => `${R(a[0])} ${R(a[1])}`, poly = l => 'M' + l.map(pt).join('L') + 'Z';
-    const T = o.col === 'Anthracite' ? { f: [74, 77, 80], s: [52, 55, 58], b: [50, 53, 56], l: [62, 65, 68], sol: [38, 40, 42], bord: '#8b8f92', cl: ['#a9adb0', .3], fo: ['#131415', .45] } : { f: [180, 182, 182], s: [150, 153, 154], b: [138, 141, 142], l: [158, 161, 161], sol: [118, 121, 122], bord: '#dfe1e0', cl: ['#f6f7f6', .45], fo: ['#5f6365', .42] };
+    const T = o.col === 'Anthracite' ? { t: [86, 89, 92], f: [74, 77, 80], s: [52, 55, 58], b: [50, 53, 56], l: [62, 65, 68], sol: [38, 40, 42], bord: '#8b8f92', cl: ['#a9adb0', .3], fo: ['#131415', .45] } : { t: [203, 205, 204], f: [180, 182, 182], s: [150, 153, 154], b: [138, 141, 142], l: [158, 161, 161], sol: [118, 121, 122], bord: '#dfe1e0', cl: ['#f6f7f6', .45], fo: ['#5f6365', .42] };
     const rgb = c => `rgb(${c.map(Math.round)})`, mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
     // contour vu de dessus, avec la direction de chaque morceau de paroi
     const tour = (e, r) => { const p = [], N = 14; for (const [cx, cz, a0] of [[W - e - r, e + r, -90], [W - e - r, D - e - r, 0], [e + r, D - e - r, 90], [e + r, e + r, 180]]) for (let i = 0; i <= N; i++) { const a = (a0 + 90 * i / N) * Math.PI / 180; p.push([cx + r * Math.cos(a), cz + r * Math.sin(a), a]); } return p; };
@@ -216,14 +216,16 @@ const Core = (() => {
     s += Array.from({ length: 8 }, (_, i) => `<path d="${sol}" stroke="#17181a" stroke-opacity="${(.045 - i * .0045).toFixed(3)}" stroke-width="${R((.5 + i * .8) * k)}" stroke-linejoin="round"/>`).join('') + `<path d="${sol}" fill="#17181a" fill-opacity=".25"/>`;
     // fibres du feutre : petits traits clairs et foncés, toujours aux mêmes endroits
     const ruban = l => { const c = [0]; l.forEach((a, i) => i && c.push(c[i - 1] + Math.hypot(a[0] - l[i - 1][0], a[1] - l[i - 1][1]))); const L = c.at(-1); return { L, at: (u, y) => { let i = 1; while (i < l.length - 1 && c[i] < u) i++; const f = (u - c[i - 1]) / (c[i] - c[i - 1] || 1), a = l[i - 1], b = l[i]; return P(a[0] + (b[0] - a[0]) * f, y, a[1] + (b[1] - a[1]) * f); } }; };
-    const fibres = (n, l, y0, y1) => { const { L, at } = ruban(l), d = ['', ''], p1 = a => `${Math.round(a[0] * 10) / 10} ${Math.round(a[1] * 10) / 10}`, bu = u => Math.min(L, Math.max(0, u)), by = y => Math.min(y1, Math.max(y0, y)); for (let i = 0; i < n; i++) { const u = al() * L, y = y0 + al() * (y1 - y0), a = al() * 6.3, m = a + (al() - .5) * 1.6, l = .5 + al() * .9; d[i % 2] += `M${p1(at(u, y))}Q${p1(at(bu(u + Math.cos(a) * l), by(y + Math.sin(a) * l)))} ${p1(at(bu(u + (Math.cos(a) + Math.cos(m)) * l), by(y + (Math.sin(a) + Math.sin(m)) * l)))}`; } return d.map((x, i) => { const c = i ? T.fo : T.cl; return `<path d="${x}" stroke="${c[0]}" stroke-opacity="${c[1]}" stroke-width="${R(Math.max(.25, .065 * k))}" stroke-linecap="round"/>`; }).join(''); }, nb = ech ? .6 : 1;
+    const fibres = (n, { L, at }, y0, y1) => { const d = ['', ''], p1 = a => `${Math.round(a[0] * 10) / 10} ${Math.round(a[1] * 10) / 10}`, bu = u => Math.min(L, Math.max(0, u)), by = y => Math.min(y1, Math.max(y0, y)); for (let i = 0; i < n; i++) { const u = al() * L, y = y0 + al() * (y1 - y0), a = al() * 6.3, m = a + (al() - .5) * 1.6, l = .5 + al() * .9; d[i % 2] += `M${p1(at(u, y))}Q${p1(at(bu(u + Math.cos(a) * l), by(y + Math.sin(a) * l)))} ${p1(at(bu(u + (Math.cos(a) + Math.cos(m)) * l), by(y + (Math.sin(a) + Math.sin(m)) * l)))}`; } return d.map((x, i) => { const c = i ? T.fo : T.cl; return `<path d="${x}" stroke="${c[0]}" stroke-opacity="${c[1]}" stroke-width="${R(Math.max(.25, .065 * k))}" stroke-linecap="round"/>`; }).join(''); }, nb = ech ? .6 : 1;
     const fente = (at, c) => `<path d="M${pt(at(H - 1.3))}L${pt(at(H - 2.2))}" stroke="${c}" stroke-width="${R(Math.max(.5, .26 * k))}" stroke-linecap="round"/>`, trois = [8.6, 16.1, 23.6], fc = o.col === 'Anthracite' ? '#dedcd6' : '#fbfbf8', fd = o.col === 'Anthracite' ? '#0c0d0e' : '#4b4f51', n = H / 9.5;
-    s += `<path d="${poly(int.map(a => P(a[0], H, a[1])))}" fill="${rgb(T.sol)}"/>` + paroi(int, int, 0, H, dedans, true);
-    s += fibres(260 * n * nb, int.slice(22, 53), .6, H - .2) + fente(y => P(W / 2, y, D - .5), fc) + trois.map(z => fente(y => P(.5, y, z), fc)).join('');
+    if (!E) s += `<path d="${poly(int.map(a => P(a[0], H, a[1])))}" fill="${rgb(T.sol)}"/>` + paroi(int, int, 0, H, dedans, true) + fibres(260 * n * nb, ruban(int.slice(22, 53)), .6, H - .2) + fente(y => P(W / 2, y, D - .5), fc) + trois.map(z => fente(y => P(.5, y, z), fc)).join('');
     s += paroi(mil, pied, 0, .35, dehors(.8)) + paroi(ext, mil, .35, .9, dehors(.92)) + paroi(ext, ext, .9, H, dehors(1));
-    s += fibres(520 * n * nb, [...ext.slice(45 + 7), ...ext.slice(0, 22)], .5, H - .1) + fente(y => P(W / 2, y, 0), fd) + trois.map(z => fente(y => P(W, y, z), fd)).join('');
-    s += `<path d="${poly(ext.map(a => P(a[0], H, a[1])))}${poly(int.map(a => P(a[0], H, a[1])))}" fill="${T.bord}" fill-rule="evenodd"/>`;
-    const gw = (W + dx) * k, gh = ech ? (31 + 33.5 * .27) * k : (H + dy) * k;
+    s += fibres(520 * n * nb, ruban([...ext.slice(45 + 7), ...ext.slice(0, 22)]), .5, H - .1) + fente(y => P(W / 2, y, 0), fd) + trois.map(z => fente(y => P(W, y, z), fd)).join('');
+    if (E) { const y = H + E, bo = tour(-.35, 3.2), cr = tour(.8, 2.1), tr = (a, b, d) => `M${pt(P(a[0], y, a[1] + d))}L${pt(P(b[0], y, b[1] + d))}`, raie = d => poly(cr.map(a => P(a[0], y, a[1] + d))) + tr([W / 2, .8], [W / 2, D - .8], d) + [1, 2, 3].map(i => tr([.8, D * i / 4], [W - .8, D * i / 4], d)).join('');
+      s += paroi(ext, ext, H - .55, H, dehors(.62)) + paroi(bo, bo, H, y, dehors(1.08)) + `<path d="${poly(bo.map(a => P(a[0], y, a[1])))}" fill="${rgb(T.t)}"/>` + fibres(620 * nb, { L: W - 1.2, at: (u, z) => P(u + .6, y, z) }, .6, D - .6);
+      s += `<path d="${raie(-.22)}" stroke="${T.bord}" stroke-opacity=".4" stroke-width="${R(Math.max(.3, .12 * k))}"/><path d="${raie(0)}" stroke="${rgb(T.sol.map(v => v * .75))}" stroke-opacity=".5" stroke-width="${R(Math.max(.4, .2 * k))}"/><path d="${poly(bo.map(a => P(a[0], y, a[1])))}" stroke="${T.bord}" stroke-opacity=".55" stroke-width="${R(Math.max(.3, .1 * k))}"/>`;
+    } else s += `<path d="${poly(ext.map(a => P(a[0], H, a[1])))}${poly(int.map(a => P(a[0], H, a[1])))}" fill="${T.bord}" fill-rule="evenodd"/>`;
+    const gw = (W + dx) * k, gh = ech ? (31 + 33.5 * .27) * k : (H + E + dy) * k;
     return `<g transform="translate(${R((w - gw) / 2)} ${R(h - pad - (h - 2 * pad - gh) / 2)})">${s}</g>`;
   }
   function drawObjet(o, opt) { return o.type === 'feutre' ? drawFeutre(o, opt) : drawTiroirs(o, opt); }
