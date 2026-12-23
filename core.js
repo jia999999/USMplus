@@ -119,8 +119,8 @@ const Core = (() => {
       return t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)] : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)]; };
     // tôle perforée : petits trous serrés en quinconce, bord plein tout autour. Dessinés en centimètres puis
     // projetés avec la tôle : ils s'aplatissent sur les côtés et le dessus, comme de vrais trous
-    const holes = (q, a, b, col) => { const st = Math.max(1.95, 2.7 / k), h = st / 2, nx = Math.max(1, Math.floor((a - 4.4) / st)), ny = Math.max(1, Math.floor((b - 4.4) / h)), x0 = (a - nx * st) / 2, y0 = (b - ny * h) / 2; let d = '';
-      for (let i = 0; i <= ny; i++) { const o = i % 2 ? h : 0; d += `M${sh(x0 + o)} ${sh(y0 + i * h)}h${sh((nx - (i % 2)) * st + .02)}`; }
+    const holes = (q, a, b, col) => { const st = Math.ceil(Math.max(1.95, 2.7 / k) * 50) / 50, h = st / 2, nx = Math.max(1, Math.floor((a - 5.6) / st)), ny = Math.max(1, Math.floor((b - 5.6) / h / 2) * 2), x0 = (a - nx * st) / 2, y0 = (b - ny * h) / 2; let d = '';
+      for (let i = 0; i <= ny; i++) { const o = i % 2 ? h : 0; d += `M${sh(x0 + o)} ${sh(y0 + i * h)}h${sh((nx - (i % 2)) * st + st * .1)}`; }
       const m = [0, 1].map(c => (q[0][c] + q[1][c] + q[2][c] + q[3][c]) / 4), u = [0, 1].map(c => (q[1][c] - q[0][c] + q[2][c] - q[3][c]) / 2 / a), v = [0, 1].map(c => (q[3][c] - q[0][c] + q[2][c] - q[1][c]) / 2 / b), n = x => Math.round(x * 1e4) / 1e4;
       return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#8d8a82'}" stroke-width="${sh(st * .46)}" stroke-linecap="round" stroke-dasharray="0 ${sh(st)}" transform="matrix(${[u[0], u[1], v[0], v[1], m[0] - u[0] * a / 2 - v[0] * b / 2, m[1] - u[1] * a / 2 - v[1] * b / 2].map(n).join(' ')})"/>`; };
     // panneau intérieur : une ligne de trous le long des quatre bords
