@@ -1,0 +1,36 @@
+name: Publier l'app
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["backend/**", "README.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Vérifier les calculs
+        run: node --test outils/core.test.cjs
+      - name: Préparer les fichiers de l'app
+        run: |
+          mkdir _site
+          cp index.html style.css core.js app.js sw.js manifest.webmanifest icon-*.png _site/
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

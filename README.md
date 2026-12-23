@@ -7,7 +7,7 @@ Mon inventaire de pièces et mes projets de meubles modulaires, sur téléphone.
 - **Projets** : dessin par cases, pièces manquantes, idées avec le stock disponible
 - **+ Reçu** : ajouter une livraison au stock
 
-Le site est publié avec GitHub Pages (branche `main`, dossier racine). Le dépôt ne contient **aucune donnée personnelle** : l'inventaire s'importe dans l'app (Réglages → Importer un fichier).
+Le site est publié avec GitHub Pages par `.github/workflows/pages.yml` à chaque envoi sur `main`. Le dépôt ne contient **aucune donnée personnelle** : l'inventaire s'importe dans l'app (Réglages → Importer un fichier).
 
 ## Sauvegarde en ligne (Cloudflare)
 
