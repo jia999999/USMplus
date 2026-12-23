@@ -422,7 +422,7 @@ const Core = (() => {
           out.push({ cols, rows, D, W, H, miss, type: typeOf(W, D, H), q: 3 * Math.log2(W * D * H / 1000) - mixed * 1.5 - Math.max(0, kinds - 2) * 2 - odd * .7 - miss * 2.5 }); } } }
     return out;
   }
-  const mains = have => { const o = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && !p.v) o[p.col] = (o[p.col] || 0) + have[i]; } return Object.keys(o).filter(c => o[c]).sort((a, b) => o[b] - o[a]); };
+  const mains = have => { const o = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && !p.v && p.col !== VERRE) o[p.col] = (o[p.col] || 0) + have[i]; } return Object.keys(o).filter(c => o[c]).sort((a, b) => o[b] - o[a]); };
   const finish = (sh, main, have) => { const d = dress(sh, main, have), f = fit(calc(d.plan), have);
     return { plan: d.plan, ...f, type: sh.type, W: sh.W, D: sh.D, H: sh.H, main, doors: d.doors, q0: sh.q, score: sh.q + sh.miss * 2.5 + 4 * d.sides + 4 * d.backs + 1.6 * Math.min(3, d.doors) - Math.max(0, d.tints - 2) * 3 - (d.tints > 1 ? .5 : 0) - f.miss * 2.5 }; };
   // Meilleures idées par type de meuble, sans deux fois presque le même format
