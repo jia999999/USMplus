@@ -76,7 +76,10 @@ const Core = (() => {
   const grad = (id, x2, y2, ...st) => `<linearGradient id="${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${st.map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>`, INK = '#17181a';
   const DEFS = '<defs>' + grad('u-haut', 1, .5, [0, '#fff', .28], [.6, '#fff', 0], [1, INK, .03]) + grad('u-face', .3, 1, [0, '#fff', .12], [.5, '#fff', 0], [1, INK, .035]) + grad('u-cote', 0, 1, [0, INK, .13], [1, INK, .19])
     + grad('u-fond', 0, 1, [0, INK, .26], [.4, INK, .15], [1, INK, .1]) + grad('u-gauche', 1, 0, [0, INK, .09], [1, INK, .22]) + grad('u-bas', 0, 1, [0, INK, .15], [1, INK, .02])
-    + '<radialGradient id="u-boule" cx=".5" cy=".5" r=".5" fx=".33" fy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".2" stop-color="#f4f5f5"/><stop offset=".5" stop-color="#aeb2b5"/><stop offset=".8" stop-color="#53575b"/><stop offset=".92" stop-color="#8d9195"/><stop offset="1" stop-color="#35383b"/></radialGradient></defs>';
+    // chrome poli : ciel clair en haut, horizon sombre, reflet du sol en bas
+    + grad('u-tube', 0, 1, ...[[0, '#7e8488'], [.1, '#b9bec2'], [.24, '#f1f3f4'], [.36, '#fff'], [.48, '#eceeef'], [.6, '#b4babe'], [.71, '#6d7378'], [.79, '#7f858a'], [.9, '#ccd0d3'], [1, '#83898d']].map(q => [...q, 1]))
+    + grad('u-manque', 0, 1, ...[[0, '#a83208'], [.14, '#e04c14'], [.34, '#ff9a6c'], [.5, '#ee5a1e'], [.76, '#b83808'], [.9, '#dd5722'], [1, '#962c06']].map(q => [...q, 1]))
+    + '<radialGradient id="u-boule" cx=".5" cy=".5" r=".5" fx=".36" fy=".28">' + [[0, '#fff'], [.22, '#fafbfb'], [.46, '#d3d7da'], [.68, '#9aa0a5'], [.84, '#676d72'], [.94, '#8b9196'], [1, '#6a7074']].map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('') + '</radialGradient></defs>';
   function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na] = [0, 0] }) {
     const feet = nf + na;   // [pieds, pieds d'angle]
     const { W, H } = dims(pl), ox1 = pl.D * .37, oy1 = pl.D * .27, q0 = pl.D / (pl.D + 2.2 * Math.max(W, H) + 120);   // q0 : la profondeur rapetisse, comme à l'œil
@@ -86,13 +89,14 @@ const Core = (() => {
     const P = (x, l, z) => { x = X[x]; l = Y[l]; return +z ? [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0] : [x, l]; };
     const bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = pl.faces;
     const ends = key => { const [t, a, b, z] = key.split(':'); return t === 'w' ? [P(+a, b, +z), P(+a + 1, b, +z)] : t === 'd' ? [P(a, b, 0), P(a, b, 1)] : [P(a, b, +z), P(a, +b + 1, +z)]; };
-    // tube de 19 mm : bords sombres, corps clair, ligne d'ombre et reflet du côté de la lumière (en haut à gauche)
-    const TW = Math.max(1.9 * k, 1.5 * edge), BW = Math.max(1.3 * k, .95 * edge), sh = n => Math.round(n * 100) / 100;
-    const line = key => { let [p, q] = ends(key); const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; let nx = (q[1] - p[1]) / l, ny = -(q[0] - p[0]) / l; if (nx + ny > 0) { nx = -nx; ny = -ny; }
-      const t = TW * (key.endsWith(':1') && key[0] !== 'd' ? 1 - q0 : 1), d = `M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`, o = bad.has(key), c = o ? ['#7d2206', '#e2470f', '#a52e06', '#ffb48f'] : ['#43474a', '#c3c7ca', '#5f6468', '#fff'];
-      const S = (col, wd, off) => `<path d="${d}" stroke="${col}" stroke-width="${sh(wd * t)}"${off ? ` transform="translate(${sh(nx * off * t)} ${sh(ny * off * t)})"` : ''}/>`;
-      return S(c[0], 1) + S(c[1], t > 3 ? .8 : .62) + (t > 3 ? S(c[2], .2, -.17) : '') + S(c[3], t > 3 ? .26 : .3, .14); };
-    const ball = (x, l, z) => { const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<circle cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r)}" fill="url(#u-boule)"/>` + (!z && r > 3 ? `<circle cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r * .27)}" fill="#1b1d1f"/>` : ''); };
+    // tube de 19 mm et boule de 25 mm
+    const TW = Math.max(1.9 * k, 1.5 * edge), BW = Math.max(1.3 * k, .98 * edge), sh = n => Math.round(n * 100) / 100;
+    const line = key => { const [p, q] = ends(key), x = q[0] - p[0], y = q[1] - p[1], t = TW * (key.endsWith(':1') && key[0] !== 'd' ? 1 - q0 : 1);
+      return `<rect y="${sh(-t / 2)}" width="${R(Math.hypot(x, y))}" height="${sh(t)}" fill="url(#u-${bad.has(key) ? 'manque' : 'tube'})" transform="translate(${R(p[0])} ${R(p[1])})rotate(${sh(Math.atan2(y, x) * 180 / Math.PI)})"/>`; };
+    const ball = (x, l, z) => { const p = P(x, l, z).map(R), r = BW * (z ? 1 - q0 : 1), c = (dx, dy, m, f) => `<circle cx="${sh(p[0] + dx * r)}" cy="${sh(p[1] + dy * r)}" r="${sh(r * m)}" ${f}/>`;
+      // reflet du sol en bas, et l'ouverture de la boule vue de face
+      return c(0, 0, 1, 'fill="url(#u-boule)"') + (r > 2.4 ? `<path d="M${sh(p[0] - r * .55)} ${sh(p[1] + r * .6)}Q${p[0]} ${sh(p[1] + r * 1.05)} ${sh(p[0] + r * .62)} ${sh(p[1] + r * .52)}" stroke="#fff" stroke-opacity=".55" stroke-width="${sh(r * .13)}"/>` : '')
+        + (!z && r > 2.8 ? c(.03, .05, .3, 'fill="#fff" fill-opacity=".5"') + c(0, 0, .26, 'fill="#3a3f43"') + c(.03, .04, .17, 'fill="#15171a"') : ''); };
     const path = pts => 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z';
     const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l * d, (b[1] - a[1]) / l * d]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]); return [a[0] + u[0] + v[0], a[1] + u[1] + v[1]]; });
     // tôle : sa face lisse arrive presque à fleur du tube (dessus, côtés, portes, fonds de case) ;
@@ -130,14 +134,15 @@ const Core = (() => {
       if (flat) { s += plain(f.bas) + [...e].map(line).join('') + face(f.bas, ['haut']) + [[c, 1], [c + 1, 1], [c, 0], [c + 1, 0]].map(([x, z]) => ball(x, 0, z)).join(''); continue; }
       const op = has[f.haut] ? 1 : .55, d = c + 1, u = r + 1;   // sans dessus, l'intérieur est plus clair
       // l'intérieur : les tubes du fond, presque cachés par les tôles
-      s += L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + ball(c, u, 1) + ball(d, u, 1) + ball(c, r, 1) + ball(d, r, 1) + L(`d:${c}:${r}`, `d:${d}:${r}`)
-        + face(f.fond, ['fond'], op, 1) + face(f.gauche, ['gauche'], op, !is(c - 1, r)) + face(f.bas, ['bas'], op)
+      s += L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`, `d:${c}:${r}`, `d:${d}:${r}`)
+        + face(f.fond, ['fond'], op, 1) + face(f.gauche, ['gauche'], op, !is(c - 1, r)) + face(f.bas, ['bas'], op) + [[c, u], [d, u], [c, r], [d, r]].map(([x, l]) => ball(x, l, 1)).join('')
         // puis le côté droit et le dessus, qui le cachent
-        + plain(f.droite) + plain(f.haut) + (has[f.droite] ? L(`v:${d}:${r}:1`, `d:${d}:${r}`) : '') + L(`w:${c}:${u}:1`, `d:${c}:${u}`, `d:${d}:${u}`) + (has[f.droite] ? ball(d, r, 1) : '') + ball(c, u, 1) + ball(d, u, 1)
+        + plain(f.droite) + plain(f.haut) + (has[f.droite] ? L(`v:${d}:${r}:1`, `d:${d}:${r}`) : '') + L(`w:${c}:${u}:1`, `d:${c}:${u}`, `d:${d}:${u}`)
         + plain(f.facade) + L(`v:${c}:${r}:0`, `v:${d}:${r}:0`, `w:${c}:${r}:0`, `w:${c}:${u}:0`)
         // enfin leurs faces lisses, par-dessus le bord des tubes ; celles des cases voisines aussi, car elles partagent un tube
         + face(f.droite, ['cote']) + (is(c, r - 1) && !is(d, r - 1) ? face(`v:${d}:${r - 1}`, ['cote']) : '')
         + face(f.haut, ['haut']) + (is(c - 1, r) && !is(c - 1, u) ? face(`h:${c - 1}:${u}`, ['haut']) : '')
+        + (has[f.droite] ? ball(d, r, 1) : '') + ball(c, u, 1) + ball(d, u, 1)
         + face(f.facade, ['face']) + (is(c - 1, r) ? face(`f:${c - 1}:${r}`, ['face']) : '') + (is(c, r - 1) ? face(`f:${c}:${r - 1}`, ['face']) : '')
         + ball(c, r, 0) + ball(d, r, 0) + ball(c, u, 0) + ball(d, u, 0);
     }
