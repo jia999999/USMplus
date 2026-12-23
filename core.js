@@ -74,14 +74,16 @@ const Core = (() => {
     return e.filter(([k]) => !(pl.hide || []).includes(k));
   }
   function edges(pl) { const m = new Map(); for (const [c, r] of cells(pl)) for (const [k, l] of edgesOf(pl, c, r)) m.set(k, Math.round(l * 10)); return m; }
-  const faceDim = (pl, key) => { const [t, x, y] = key.split(':'); return t === 'h' ? [pl.D, pl.cols[x]] : t === 'v' ? [pl.D, pl.rows[y]] : [pl.rows[y], pl.cols[x]]; };   // façade : hauteur, largeur
+  // Plateaux coulissants : à l'intérieur d'une case, « p:colonne:rangée:place » (0 en haut, 1 au milieu, 2 en bas) ; une case basse n'en a qu'un
+  const places = h => h >= 25 ? [0, 1, 2] : h >= 15 ? [0] : [], hauteurPlateau = (h, n) => n === 0 ? h - 4.2 : n === 1 ? h / 2 + 1.7 : 5.4;
+  const faceDim = (pl, key) => { const [t, x, y] = key.split(':'); return t === 'h' || t === 'p' ? [pl.D, pl.cols[x]] : t === 'v' ? [pl.D, pl.rows[y]] : [pl.rows[y], pl.cols[x]]; };   // façade : hauteur, largeur
   // variante « bas » : fond de 35 de haut posé en bas d'une case plus haute (le Meuble Salon)
-  const faceOk = (pl, key, v, col) => { const [a, b] = faceDim(pl, key); return col === VERRE ? v === 'porte' ? key[0] === 'f' && vitreOk(b, a) : !v && VERRES.includes([a, b].sort((m, n) => m - n).join('|')) : v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : panelOk(a, b); };
+  const faceOk = (pl, key, v, col) => { const [a, b] = faceDim(pl, key); if (key[0] === 'p') { const [, , r, n] = key.split(':'); return v === 'plateau' && col !== VERRE && places(pl.rows[r] || 0).includes(+n) && PLATEAUX.includes(Math.min(a, b) + '|' + Math.max(a, b)); } return col === VERRE ? v === 'porte' ? key[0] === 'f' && vitreOk(b, a) : !v && VERRES.includes([a, b].sort((m, n) => m - n).join('|')) : v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : panelOk(a, b); };
   function faceId(pl, key) {
     const [col, v] = pl.faces[key].split('|'), [a, b] = faceDim(pl, key);
     return v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v);
   }
-  const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); }
+  const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); places(pl.rows[r] || 0).forEach(n => ok.add(`p:${c}:${r}:${n}`)); }
     return Object.keys(pl.faces).filter(k => pl.faces[k] && ok.has(k)); };
   // boules tenues par au moins un tube : une boule sans tube disparaît avec lui
   const noeuds = pl => { const n = new Set(); for (const k of edges(pl).keys()) { const [t, a, b, z] = k.split(':'); if (t === 'w') n.add(`${a}:${b}:${z}`).add(`${+a + 1}:${b}:${z}`); else if (t === 'd') n.add(`${a}:${b}:0`).add(`${a}:${b}:1`); else n.add(`${a}:${b}:${z}`).add(`${a}:${+b + 1}:${z}`); } return n; };
@@ -180,6 +182,18 @@ const Core = (() => {
       if (t !== 'f' || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
       return q + `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
+    // plateau coulissant, d'après photo : tôle à plat avec un retour plié devant, entre deux glissières chromées vissées dans les parois
+    const plateau = (c, r) => places(pl.rows[r] || 0).reverse().map(n => { const key = `p:${c}:${r}:${n}`; if (!has[key]) return '';
+      const x0 = X[c] + 1 * k, x1 = X[c + 1] - 1 * k, y = Y[r] - hauteurPlateau(pl.rows[r], n) * k, g = 1.3 * k, lip = 3.2 * k, hex = hexOf(key);
+      const Q = (x, l, z) => { const b = [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0]; return [x + (b[0] - x) * z, l + (b[1] - l) * z]; };
+      const top = [Q(x0 + g, y, .03), Q(x1 - g, y, .03), Q(x1 - g, y, .97), Q(x0 + g, y, .97)], av = [Q(x0 + g, y, .03), Q(x1 - g, y, .03), Q(x1 - g, y + lip, .03), Q(x0 + g, y + lip, .03)], fin = sh(Math.max(.35, .16 * k));
+      const rail = (a, b) => { const q = [Q(a, y - .5 * k, .03), Q(b, y - .5 * k, .03), Q(b, y + lip + .5 * k, .03), Q(a, y + lip + .5 * k, .03)], m = (q[0][0] + q[1][0]) / 2;
+        return `<path d="${path(q)}" fill="#b9bdbf" stroke="#33373a" stroke-width="${fin}"/>` + (k > 1.4 ? `<path d="M${sh(m)} ${sh(q[0][1] + .9 * k)}V${sh(q[2][1] - .9 * k)}" stroke="#33373a" stroke-opacity=".75" stroke-width="${sh(.36 * k)}"/><path d="M${sh(q[0][0] + .22 * k)} ${sh(q[0][1] + .3 * k)}V${sh(q[2][1] - .3 * k)}" stroke="#fff" stroke-opacity=".8" stroke-width="${sh(.18 * k)}"/>` : ''); };
+      const cote = [Q(x0, y - .5 * k, .03), Q(x0, y - .5 * k, .97), Q(x0 + g, y, .97), Q(x0 + g, y, .03)], ombre = [av[3], av[2], Q(x1 - g, y + lip + 2.2 * k, .03), Q(x0 + g, y + lip + 2.2 * k, .03)];
+      return (has[`b:${c}:${r}`] ? `<path d="${path(ombre)}" fill="${INK}" fill-opacity=".1"/>` : '') + `<path d="${path(cote)}" fill="#9da1a3" stroke="#33373a" stroke-opacity=".6" stroke-width="${fin}"/>`
+        + `<path d="${path(top)}" fill="${hex}"/>` + tone(path(top), ['bas'], 1) + `<path d="${path(top)}" stroke="${INK}" stroke-opacity=".28" stroke-width="${fin}"/>`
+        + `<path d="${path(av)}" fill="${hex}"/>` + tone(path(av), ['cote'], .55) + `<path d="${path(av)}" stroke="${INK}" stroke-opacity=".5" stroke-width="${fin}"/><path d="M${sh(av[0][0])} ${sh(av[0][1] + .2 * k)}H${sh(av[1][0])}" stroke="#fff" stroke-opacity=".7" stroke-width="${sh(.22 * k)}"/>`
+        + rail(x0, x0 + g) + rail(x1 - g, x1); }).join('');
     let s = '';
     const at = new Set(cs.map(q => q.join(':'))), is = (c, r) => at.has(`${c}:${r}`);
     for (const [c, r] of cs) {
@@ -190,7 +204,7 @@ const Core = (() => {
       const out = is(c - 1, r), H1 = ['haut'], C1 = ['cote'], F1 = ['face'];
       // l'intérieur : parois, tubes et boules du fond, tubes qui viennent vers nous, puis la tablette
       s += face(f.fond, ['fond'], op, 1) + (out ? base(f.gauche, ['gauche'], op) : face(f.gauche, ['gauche'], op, 1)) + base(f.bas, ['bas'], op)
-        + L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + B([c, u, 1], [d, u, 1], [c, r, 1], [d, r, 1]) + L(`d:${c}:${r}`, `d:${d}:${r}`) + (out ? L(`d:${c}:${u}`) + face(f.gauche, ['gauche'], op) : '') + (out && is(c - 1, r - 1) && is(c, r - 1) && !has[f.bas] ? face(`v:${c}:${r - 1}`, ['gauche'], op) : '') + face(f.bas, ['bas'], op)
+        + L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + B([c, u, 1], [d, u, 1], [c, r, 1], [d, r, 1]) + L(`d:${c}:${r}`, `d:${d}:${r}`) + (out ? L(`d:${c}:${u}`) + face(f.gauche, ['gauche'], op) : '') + (out && is(c - 1, r - 1) && is(c, r - 1) && !has[f.bas] && ![0, 1, 2].some(n => has[`p:${c}:${r - 1}:${n}`]) ? face(`v:${c}:${r - 1}`, ['gauche'], op) : '') + face(f.bas, ['bas'], op) + plateau(c, r)
         // le côté droit et le dessus, qui cachent l'intérieur
         + base(f.droite, C1) + base(f.haut, H1) + (has[f.droite] ? L(`v:${d}:${r}:1`) : '') + L(`w:${c}:${u}:1`)
         + (has[f.droite] ? B([d, r, 1]) + L(`d:${d}:${r}`) : '') + B([c, u, 1], [d, u, 1]) + L(`d:${c}:${u}`, `d:${d}:${u}`)
@@ -348,9 +362,11 @@ const Core = (() => {
   // Manque pour une liste de pièces, avec un stock donné
   const lacking = (need, have) => { const o = {}; for (const i in need) { const m = need[i] - Math.max(0, have[i] || 0); if (m > 0) o[i] = m; } return o; };
   // Le dessin passe de « avant » à « apres » : ce qui change dans la liste, sans toucher aux ajustements faits à la main
+  // Un plateau posé sur le dessin peut déjà être dans la liste (les anciens dessins ne les montraient pas) : on ne le compte pas deux fois
+  const ecart = (i, parts, a, b) => { const n = (b[i] || 0) - (a[i] || 0); return n > 0 && /plateau$/.test(i) ? Math.max(0, n - Math.max(0, (parts[i] || 0) - (a[i] || 0))) : n; };
   function suivre(parts, avant, apres, pieds = true) {
     const a = calc(avant), b = calc(apres), d = {}, autres = i => i === 's|pied' ? ['s|pied-angle'] : /^t\|\d+$/.test(i) ? [i + '|trou'] : /^p/.test(i) ? Object.keys(parts).filter(j => j !== i && j.split('|').slice(0, 4).join() === i.split('|').slice(0, 4).join() && !/porte|plateau/.test(j)) : [];
-    for (const i of new Set([...Object.keys(a), ...Object.keys(b)])) { if (i === 's|pied' && !pieds) continue; let n = (b[i] || 0) - (a[i] || 0); if (!n) continue;
+    for (const i of new Set([...Object.keys(a), ...Object.keys(b)])) { if (i === 's|pied' && !pieds) continue; let n = ecart(i, parts, a, b); if (!n) continue;
       if (n > 0) { d[i] = (d[i] || 0) + n; continue; }
       for (const j of [i, ...autres(i)]) { const q = Math.min(-n, (parts[j] || 0) + Math.min(0, d[j] || 0)); if (q > 0) { d[j] = (d[j] || 0) - q; n += q; } } }
     return Object.fromEntries(Object.entries(d).filter(([, n]) => n));
@@ -471,6 +487,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { places, ecart, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

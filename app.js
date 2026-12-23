@@ -248,7 +248,7 @@ function vBuild() {
   <label class="f">Profondeur${sel('D', 0, P.D, 'Profondeur')}</label></div>
   <div class="sec"><div class="row"><h2>Case sélectionnée</h2><button class="btn" data-a="celloff">${off ? 'Ajouter' : 'Enlever'}</button></div>
   ${off ? '' : `<div class="sw">${Object.keys(C.COLORS).map(x => dot(x, B.col === x, 'bcol')).join('')}</div><div class="chips">${glassChip(B.col, 'bcol')}</div><p class="soft" style="margin:12px 0 0">${B.col === C.VERRE ? 'Touche un côté pour poser une paroi en verre, puis encore pour l’enlever. ' + (C.faceOk(P, f.facade, 'porte', C.VERRE) ? 'Sur la façade, le deuxième appui met la porte en verre.' : 'Pas de porte en verre à cette taille.') : `Touche un côté pour poser un panneau ${esc(B.col.toLowerCase())}, puis encore pour changer de type : troué, intérieur, plante (grands trous pour les pots), puis rien. ${C.faceOk(P, f.facade, 'porte') ? 'La façade a aussi la porte.' : 'Pas de porte à cette taille.'}`}</p>
-  <div class="three" style="margin-top:10px">${Object.entries(f).map(([k, key]) => { const v = P.faces[key], [bg, ink] = v ? C.tint(v.split('|')[0]) : ['none', 'inherit']; const non = !C.faceOk(P, key, '', B.col); return `<button class="chip${non && !v ? ' non' : ''}" data-a="face" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px">${lab[k]}${non && !v ? '<br><small>n’existe pas</small>' : ''}${v && v.includes('|') ? '<br>' + esc(v.split('|')[1].replace(/^bas$/, '35 cm, en bas')) : ''}</button>`; }).join('')}</div>`}</div>
+  <div class="three" style="margin-top:10px">${Object.entries(f).map(([k, key]) => { const v = P.faces[key], [bg, ink] = v ? C.tint(v.split('|')[0]) : ['none', 'inherit']; const non = !C.faceOk(P, key, '', B.col); return `<button class="chip${non && !v ? ' non' : ''}" data-a="face" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px">${lab[k]}${non && !v ? '<br><small>n’existe pas</small>' : ''}${v && v.includes('|') ? '<br>' + esc(v.split('|')[1].replace(/^bas$/, '35 cm, en bas')) : ''}</button>`; }).join('')}</div>${trays(B, c, r)}`}</div>
   <button class="btn big dark" style="margin-top:24px" data-a="bsave">Enregistrer</button></div></div>`;
 }
 
@@ -297,6 +297,10 @@ const holdName = () => { const n = $('#edname'); if (n && U.ed) { U.ed.nom = n.v
 // Les meubles de l'inventaire de départ (m1 à m15) gardent leur liste ; ceux montés depuis l'app suivent leur dessin
 const suit = m => m && m.plan && !/^m\d{1,2}$/.test(m.id);
 const sol = P => (P.hide || []).filter(k => /^s:\d+:0:/.test(k)).sort().join();   // boules du bas enlevées : leurs pieds partent aussi
+// plateaux coulissants de la case sélectionnée
+function trays(B, c, r) { const P = B.plan, pos = C.places(P.rows[r] || 0), [a, b] = [P.D, P.cols[c]].sort((x, y) => x - y), ok = pos.length && C.faceOk(P, `p:${c}:${r}:0`, 'plateau', 'Blanc');
+  if (!P.rows.length) return '';
+  return `<h3 style="margin:22px 0 0">Plateau coulissant</h3>` + (!ok ? `<p class="soft" style="margin:6px 0 0">${pos.length ? `Il n’existe pas en ${fr(a)} × ${fr(b)}.` : 'Cette case est trop basse.'}</p>` : `<p class="soft" style="margin:6px 0 0">À l’intérieur de la case, entre la paroi de gauche et celle de droite.</p><div class="three" style="margin-top:10px">${pos.map(n => { const key = `p:${c}:${r}:${n}`, v = P.faces[key], [bg, ink] = v ? C.tint(v.split('|')[0]) : ['none', 'inherit']; return `<button class="chip" data-a="tray" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px">${pos.length > 1 ? ['En haut', 'Au milieu', 'En bas'][n] : 'Plateau'}</button>`; }).join('')}</div>`); }
 const noSize = (P, k, glass) => { const [a, b] = C.faceDim(P, k).sort((x, y) => x - y); return `Le panneau ${glass ? 'en verre ' : ''}${fr(a)} × ${fr(b)} n’existe pas.`; };
 // après un changement de dimension : les panneaux qui n'existent pas partent, les portes et les troués impossibles deviennent des panneaux normaux
 function trim(P) { let n = 0, d = 0; for (const k of C.usedFaces(P)) { const [c, v] = P.faces[k].split('|'); if (C.faceOk(P, k, v, c)) continue; if (v && C.faceOk(P, k, '', c)) { P.faces[k] = c; d++; } else { delete P.faces[k]; n++; } }
@@ -352,7 +356,7 @@ const A = {
     else if (B.kind === 'p') change(`${nom} redessiné`, () => { const p = S.projets.find(x => x.id === B.id), touched = JSON.stringify(plan) !== B.was; p.nom = nom; p.plan = plan;
       // seuls des tubes ont changé : on corrige la liste au lieu de la recalculer entièrement
       const was = JSON.parse(B.was), same = JSON.stringify({ ...was, hide: 0 }) === JSON.stringify({ ...plan, hide: 0 });
-      if (touched && p.fixe && same) { const a = C.calc(was), b = C.calc(plan); for (const i of new Set([...Object.keys(a), ...Object.keys(b)])) if (i !== 's|pied' || sol(was) !== sol(plan)) p.fixe[i] = Math.max(0, (p.fixe[i] || 0) + (b[i] || 0) - (a[i] || 0)); p.fixe = C.clean(p.fixe); }
+      if (touched && p.fixe && same) { const a = C.calc(was), b = C.calc(plan); for (const i of new Set([...Object.keys(a), ...Object.keys(b)])) if (i !== 's|pied' || sol(was) !== sol(plan)) p.fixe[i] = Math.max(0, (p.fixe[i] || 0) + C.ecart(i, p.fixe, a, b)); p.fixe = C.clean(p.fixe); }
       else if (touched) delete p.fixe; });
     else { const id = uid('p'); U.p = id; change(`Projet ${nom} créé`, () => S.projets.push({ id, nom, plan, demonte: [] })); } scrollTo(0, 0); },
   // un appui sélectionne la case, un second l'enlève ; un appui sur une case vide la remet
@@ -362,9 +366,13 @@ const A = {
     // le fond posé en bas d'une case plus haute n'est proposé que sur un meuble qui en a déjà
     const l = ['', ...(/\|bas"/.test(B.was) ? ['bas'] : []), 'troué', 'intérieur', 'plante', 'porte'].filter(v => C.faceOk(B.plan, k, v, B.col)), n = l.indexOf(now);
     if (!F[k] || (c !== B.col && !non)) F[k] = B.col + (now === 'bas' ? '|bas' : ''); else if (n < 0 || n === l.length - 1) delete F[k]; else F[k] = B.col + '|' + l[n + 1]; render(); },
+  tray: k => { const B = U.build, P = B.plan, F = P.faces, [, c, r] = k.split(':');
+    if (F[k] && F[k].split('|')[0] === (B.col === C.VERRE ? F[k].split('|')[0] : B.col)) { delete F[k]; return render(); }
+    if (B.col === C.VERRE) return toast('Le plateau coulissant n’existe pas en verre. Choisis une couleur.');
+    F[k] = B.col + '|plateau'; const f = C.facesOf(+c, +r); render(); if (!F[f.gauche] || !F[f.droite]) toast('Pense aux parois de gauche et de droite : les glissières s’y fixent.'); },
   grow: v => { const P = U.build.plan, i = P[v].length; P[v].push(P[v][i - 1]);
     // la nouvelle rangée reprend les panneaux de la précédente
-    for (const [k, f] of Object.entries(P.faces)) { const [t, a, b] = k.split(':').map((x, j) => j ? +x : x); if (v === 'rows') { if (t === 'h' ? b === i : b === i - 1) P.faces[`${t}:${a}:${b + 1}`] = f; } else if (t === 'v' ? a === i : a === i - 1) P.faces[`${t}:${a + 1}:${b}`] = f; } render(); },
+    for (const [k, f] of Object.entries(P.faces)) { const [t, a, b, n] = k.split(':').map((x, j) => j ? +x : x), z = n === undefined ? '' : ':' + n; if (v === 'rows') { if (t === 'h' ? b === i : b === i - 1) P.faces[`${t}:${a}:${b + 1}${z}`] = f; } else if (t === 'v' ? a === i : a === i - 1) P.faces[`${t}:${a + 1}:${b}${z}`] = f; } render(); },
   shrink: v => { const B = U.build, P = B.plan, i = P[v].length - 1; P[v].pop(); for (const k in P.off) if (+k.split(':')[v === 'cols' ? 0 : 1] === i) delete P.off[k]; if (!C.cells(P).length) P.off = {}; P.faces = Object.fromEntries(C.usedFaces(P).map(k => [k, P.faces[k]])); fitCell(B); render(); },
   pk: (v, e) => { const p = U.pick; p[e.dataset.k] = e.dataset.k === 'len' ? +v : v; if (!C.sizes(p.v, p.col).includes(p.size)) p.size = '35|75'; repick(); }, pkcol: v => { const p = U.pick; p.col = v; if (v === C.VERRE && p.v !== 'porte') p.v = ''; if (!C.sizes(p.v, v).includes(p.size)) p.size = '35|75'; repick(); },
   tadd: () => { const id = pickId(), t = U.tray.find(r => r.id === id); t ? t.n += U.qty : U.tray.unshift({ id, n: U.qty }); U.qty = 1; holdTray(); render(); toast(`${C.name(id)} ajouté à la liste`, '', 1600); },

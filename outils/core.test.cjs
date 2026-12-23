@@ -108,3 +108,13 @@ test('grille officielle des panneaux (39 tailles) et des portes (10)', () => {
   for (const h of tout) for (const l of tout) assert.equal(C.doorOk(l, h), (D[h] || []).includes(l), `porte ${l} x ${h}`);
 });
 test('tubes fendus : cinq longueurs', () => { assert.deepEqual(C.FENDUS, [750, 500, 395, 350, 250]); assert.ok(C.FENDUS.every(l => C.TUBES.includes(l))); });
+test('plateaux coulissants dans le dessin', () => {
+  const plan = (f, x = {}) => ({ cols: [75], rows: [35, 17.5], D: 35, off: {}, hide: [], faces: f, ...x }), k = 'p|Blanc|35|75|plateau', B = 'Blanc|plateau', deux = plan({ 'p:0:0:0': B, 'p:0:0:2': B, 'p:0:1:0': B });
+  assert.equal(C.calc(deux)[k], 3); assert.equal(C.calc(plan({ 'p:0:1:2': B }))[k], undefined); assert.equal(C.calc({ ...deux, off: { '0:0': 1 } })[k], 1);
+  assert.ok(C.faceOk(deux, 'p:0:0:1', 'plateau', 'Blanc')); for (const [a, b, c] of [['p:0:1:1', 'plateau', 'Blanc'], ['p:0:0:0', '', 'Blanc'], ['p:0:0:0', 'plateau', C.VERRE]]) assert.ok(!C.faceOk(deux, a, b, c));
+  assert.ok(!C.faceOk(plan({}, { cols: [35] }), 'p:0:0:0', 'plateau', 'Blanc'));
+  // déjà dans la liste : poser le plateau ne change rien, un de plus est ajouté, en enlever un le retire
+  assert.deepEqual(C.suivre({ [k]: 2 }, plan({}), plan({ 'p:0:0:0': B })), {}); assert.deepEqual(C.suivre({ [k]: 2 }, plan({}), deux), { [k]: 1 }); assert.deepEqual(C.suivre({}, plan({}), deux), { [k]: 3 }); assert.deepEqual(C.suivre({ [k]: 3 }, deux, plan({})), { [k]: -3 });
+  const d = C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: deux }] }).projets[0].plan; assert.deepEqual(d.faces, deux.faces);
+  assert.ok(C.draw(deux, { w: 300, h: 200 }).svg.length > C.draw(plan({}), { w: 300, h: 200 }).svg.length); assert.ok(!/NaN/.test(C.draw(deux, { w: 300, h: 200 }).svg));
+});
