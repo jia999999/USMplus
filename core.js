@@ -69,6 +69,8 @@ const Core = (() => {
 
   /* Dessin en perspective : du fond vers l'avant, de gauche à droite et de bas en haut.
      lack = { longueur: nombre manquant } colore ces tubes en orange. */
+  // tubes manquants : lesquels colorer en orange
+  function badEdges(pl, lack) { const left = { ...lack }, bad = new Set(); for (const [key, len] of [...edges(pl)].reverse()) if (left[len] > 0) { left[len]--; bad.add(key); } return bad; }
   const FOOT = 0.936;   // largeur / hauteur de l'image du pied
   function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na] = [0, 0] }) {
     const feet = nf + na;   // [pieds, pieds d'angle]
@@ -77,8 +79,7 @@ const Core = (() => {
     const ox = ox1 * k, oy = oy1 * k, X = [0], Y = [0], R = n => Math.round(n * 10) / 10;
     pl.cols.forEach(c => X.push(X.at(-1) + c * k)); pl.rows.forEach(r => Y.push(Y.at(-1) - r * k));
     const P = (x, l, z) => [X[x] + (z ? ox : 0), Y[l] - (z ? oy : 0)];
-    const left = lack ? { ...lack } : {}, bad = new Set();
-    for (const [key, len] of [...edges(pl)].reverse()) if (left[len] > 0) { left[len]--; bad.add(key); }
+    const bad = badEdges(pl, lack);
     const ends = key => { const [t, a, b, z] = key.split(':'); return t === 'w' ? [P(+a, b, +z), P(+a + 1, b, +z)] : t === 'd' ? [P(a, b, 0), P(a, b, 1)] : [P(a, b, +z), P(a, +b + 1, +z)]; };
     const line = key => { const [p, q] = ends(key), d = `M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`, s = edge * Math.min(1.5, Math.max(.42, k / 2.3));
       return bad.has(key) ? `<path d="${d}" stroke="#d63a0a" stroke-width="${R(6 * s)}"/>`
@@ -189,6 +190,6 @@ const Core = (() => {
   const newPlan = () => ({ cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'h:0:0': 'Blanc', 'h:0:1': 'Blanc', 'v:0:0': 'Blanc', 'v:1:0': 'Blanc', 'b:0:0': 'Blanc' } });
   const valid = d => d && d.v === 1 && d.libre && typeof d.libre === 'object' && Array.isArray(d.meubles) && Array.isArray(d.projets)
     && [d.libre, ...d.meubles.map(m => m.parts)].every(o => o && Object.values(o).every(n => Number.isInteger(n) && n >= 0));
-  return { kind, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, ideas, newPlan, valid };
+  return { kind, badEdges, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, ideas, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

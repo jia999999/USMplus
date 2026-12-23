@@ -30,9 +30,9 @@ jobs:
           mkdir _site
           # numéro de version dans les adresses des fichiers et dans les réglages de l'app
           V="$(TZ=Europe/Paris date +%d/%m-%Hh%M)"; Q="${GITHUB_SHA::7}"
-          sed -i -E "s#(style\.css|core\.js|app\.js)\"#\1?v=$Q\"#; s#window\.API_URL =#window.VERSION = \"$V\"; window.API_URL =#" index.html
+          sed -i -E "s#(style\.css|core\.js|rendu3d\.js|app\.js)\"#\1?v=$Q\"#; s#window\.API_URL =#window.VERSION = \"$V\"; window.API_URL =#" index.html
           sed -i "s/'usmplus-[0-9][0-9]*'/'usmplus-$Q'/" sw.js
-          cp index.html style.css core.js app.js sw.js manifest.webmanifest icon-*.png chrome-*.webp _site/
+          cp index.html style.css core.js rendu3d.js app.js sw.js manifest.webmanifest icon-*.png chrome-*.webp _site/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
