@@ -1,8 +1,8 @@
 import test from 'node:test'; import assert from 'node:assert'; import { DatabaseSync } from 'node:sqlite'; import worker from '../src/index.js';
 const db = new DatabaseSync(':memory:');
 const st = (q, a = []) => ({ bind: (...x) => st(q, x), first: async () => db.prepare(q).get(...a) ?? null, run: async () => ({ meta: { changes: Number(db.prepare(q).run(...a).changes) } }) });
-export const env = { MOT_DE_PASSE: 'un long mot de passe', ORIGINES: 'https://jia999999.github.io', DB: { prepare: q => st(q), batch: l => Promise.all(l.map(s => s.run())) } };
-const call = async (m, b, p = env.MOT_DE_PASSE, o = 'https://jia999999.github.io') => { const r = await worker.fetch(new Request('https://x/api/etat', { method: m, headers: { Origin: o, ...(p ? { Authorization: 'Bearer ' + encodeURI(p).replaceAll('%20', ' ') } : {}) }, body: b && JSON.stringify(b) }), env); return { s: r.status, h: r.headers, j: await r.json() }; };
+export const env = { MOT_DE_PASSE: 'été 100% à la forêt', ORIGINES: 'https://jia999999.github.io', DB: { prepare: q => st(q), batch: l => Promise.all(l.map(s => s.run())) } };
+const call = async (m, b, p = env.MOT_DE_PASSE, o = 'https://jia999999.github.io') => { const r = await worker.fetch(new Request('https://x/api/etat', { method: m, headers: { Origin: o, ...(p ? { Authorization: 'Bearer ' + encodeURIComponent(p) } : {}) }, body: b && JSON.stringify(b) }), env); return { s: r.status, h: r.headers, j: await r.json() }; };
 const data = { v: 1, libre: { 's|boule': 3 } };
 test('refuse sans mot de passe ou avec un mauvais', async () => { assert.equal((await call('GET', null, '')).s, 401); assert.equal((await call('PUT', { rev: 0, data }, 'faux')).s, 401); });
 test('écrit, relit, refuse une version dépassée', async () => {

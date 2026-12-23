@@ -5,7 +5,8 @@ const hash = t => crypto.subtle.digest('SHA-256', new TextEncoder().encode(t));
 async function allowed(request, env) {
   const h = request.headers.get('Authorization') || '';
   if (!env.MOT_DE_PASSE || !h.startsWith('Bearer ')) return false;
-  const [a, b] = (await Promise.all([hash(h.slice(7)), hash(env.MOT_DE_PASSE)])).map(x => new Uint8Array(x));
+  let mdp; try { mdp = decodeURIComponent(h.slice(7)); } catch { return false; }   // l'app encode les accents
+  const [a, b] = (await Promise.all([hash(mdp), hash(env.MOT_DE_PASSE)])).map(x => new Uint8Array(x));
   let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
   return d === 0;
 }

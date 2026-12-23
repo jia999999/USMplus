@@ -24,7 +24,7 @@ const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(
 
 /* ---------- Sauvegarde Cloudflare ---------- */
 let timer, busy = false;
-const api = async (method, body) => { const r = await fetch(srv.url + '/api/etat', { method, headers: { Authorization: 'Bearer ' + srv.mdp, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+const api = async (method, body) => { const r = await fetch(srv.url + '/api/etat', { method, headers: { Authorization: 'Bearer ' + encodeURIComponent(srv.mdp), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
   const j = await r.json().catch(() => ({})); if (!r.ok && r.status !== 409) throw new Error(r.status === 401 ? 'Mot de passe refusé' : j.erreur || 'Erreur ' + r.status); return { code: r.status, ...j }; };
 function push() { if (!srv) return; status = 'À enregistrer'; clearTimeout(timer); timer = setTimeout(sync, 700); }
 async function sync(first) {
