@@ -93,3 +93,11 @@ test('panneaux en verre', () => {
   const avec = idees({ ...st, 'p|Verre|35|75|': 20, 'p|Verre|35|35|': 20 }); assert.ok(avec.length); assert.deepEqual(avec, idees(st));
   assert.equal(C.tidy({ libre: { 'p|Verre|35|75|': 2 }, meubles: [], projets: [] }).libre['p|Verre|35|75|'], 2); assert.ok(C.sorted(['p|Verre|35|35|', 'p|Noir|35|75|', 'a|Chiffon'])[1].includes('Verre'));
 });
+test('portes en verre', () => {
+  const P = (w, h) => ({ cols: [w], rows: [h], D: 35, off: {}, hide: [], faces: { 'f:0:0': 'Verre|porte' } }), ok = (w, h, k = 'f:0:0') => C.faceOk(P(w, h), k, 'porte', C.VERRE);
+  for (const [w, h] of [[75, 50], [50, 50], [39.5, 50], [75, 35], [50, 35], [39.5, 35], [35, 35], [75, 25], [50, 25], [39.5, 25], [35, 25], [25, 25]]) assert.ok(ok(w, h), w + 'x' + h);
+  for (const [w, h] of [[35, 50], [50, 39.5], [25, 35], [75, 17.5]]) assert.ok(!ok(w, h), w + 'x' + h);
+  assert.ok(!ok(75, 35, 'b:0:0')); assert.equal(C.sizes('porte', C.VERRE).length, 12);
+  assert.equal(C.name('p|Verre|35|75|porte'), 'Porte en verre 35 × 75'); assert.equal(C.calc(P(75, 35))['p|Verre|35|75|porte'], 1); assert.equal(C.kind('porte'), 2);
+  assert.deepEqual(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: P(75, 35) }] }).projets[0].plan.faces, P(75, 35).faces);
+});
