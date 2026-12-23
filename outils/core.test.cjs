@@ -107,3 +107,4 @@ test('grille officielle des panneaux (39 tailles) et des portes (10)', () => {
   assert.equal(C.sizes('').length, 39); const D = { 17.5: [50, 75], 25: [50, 75], 35: [35, 39.5, 50, 75], 39.5: [50, 75] };
   for (const h of tout) for (const l of tout) assert.equal(C.doorOk(l, h), (D[h] || []).includes(l), `porte ${l} x ${h}`);
 });
+test('tubes fendus : cinq longueurs', () => { assert.deepEqual(C.FENDUS, [750, 500, 395, 350, 250]); assert.ok(C.FENDUS.every(l => C.TUBES.includes(l))); });

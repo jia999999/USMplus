@@ -73,8 +73,8 @@ function conflict(r) { sheet(`<h2>Deux versions différentes</h2><p>Le stock a c
   <button class="btn big dark" data-a="keep-here">Celle de cet appareil</button><p></p><button class="btn big" data-a="keep-there">Celle en ligne</button>`); U.conf = r; }
 
 /* ---------- Petits dessins ---------- */
-// tube fendu : une fente à 60 mm de chaque bout (allongée pour rester lisible en petit), et deux petits trous au milieu des grands
-const slots = (len, up) => [[62, 50], [len - 62, 50], ...(len >= 500 ? [[len / 2 - 40, 8], [len / 2 + 40, 8]] : [])].map(([x, l]) => `<i${l < 9 ? ' class="o"' : ''} style="${up ? 'top' : 'left'}:${(x - l / 2) / len * 100}%${l < 9 ? '' : `;${up ? 'height' : 'width'}:${l / len * 100}%`}"></i>`).join('');
+// tube fendu : une fente à 60 mm de chaque bout (allongée pour rester lisible en petit), et deux petits trous au milieu du 750 seulement
+const slots = (len, up) => [[62, 50], [len - 62, 50], ...(len >= 750 ? [[len / 2 - 40, 8], [len / 2 + 40, 8]] : [])].map(([x, l]) => `<i${l < 9 ? ' class="o"' : ''} style="${up ? 'top' : 'left'}:${(x - l / 2) / len * 100}%${l < 9 ? '' : `;${up ? 'height' : 'width'}:${l / len * 100}%`}"></i>`).join('');
 const bar = (len, w, n = 1, fendu) => `<span class="bar${n ? '' : ' none'}" style="width:${Math.round(len / 750 * w)}px">${fendu ? slots(len) : ''}</span>`;
 const pane = (id, k, txt = '', on) => { const p = C.parse(id), vitre = p.col === C.VERRE && p.v === 'porte', [H, W] = (vitre && p.a === 39.5 && p.b === 50 ? [p.b, p.a] : [p.a, p.b]).map(x => Math.round(x * k)), [bg, ink] = C.tint(p.col) || ['#ccc', '#17181a'];
   const rond = p.v === 'plante' ? ';background-image:' + C.pots(p.b, p.a).map(([x, y]) => { const r = 10.2 * k; return `radial-gradient(circle at ${(x * k).toFixed(1)}px ${(y * k).toFixed(1)}px,#dedcd6 ${(r - 1).toFixed(1)}px,#8f8c84 ${(r - .6).toFixed(1)}px,#8f8c84 ${r.toFixed(1)}px,transparent ${(r + .5).toFixed(1)}px)`; }).join() : '';
@@ -259,7 +259,7 @@ const ICON = { boule: '<span class="ball" style="width:44px;height:44px"></span>
 function picker() {
   const p = U.pick, sizes = C.sizes(p.v, p.col), glass = p.col === C.VERRE;
   return `<div class="three">${[['t', 'Tubes'], ['p', 'Panneaux'], ['s', 'Boules']].map(([k, t]) => `<button class="chip${p.fam === k ? ' on' : ''}" data-a="pk" data-k="fam" data-v="${k}" aria-pressed="${p.fam === k}">${t}</button>`).join('')}</div>` + (
-    p.fam === 't' ? `<div style="margin-top:10px">${C.TUBES.map(l => `<button class="pt${p.len === l ? ' on' : ''}" data-a="pk" data-k="len" data-v="${l}" aria-pressed="${p.len === l}"><b>${l}</b>${bar(l, Math.min(240, innerWidth - 134), 1, p.trou && p.len === l)}</button>`).join('')}</div><label class="ck"><input type="checkbox" data-c="trou" ${p.trou ? 'checked' : ''}><span>Tube fendu</span></label>`
+    p.fam === 't' ? `<label class="ck"><input type="checkbox" data-c="trou" ${p.trou ? 'checked' : ''}><span>Tube fendu</span></label><div style="margin-top:10px">${(p.trou ? C.FENDUS : C.TUBES).map(l => `<button class="pt${p.len === l ? ' on' : ''}" data-a="pk" data-k="len" data-v="${l}" aria-pressed="${p.len === l}"><b>${l}</b>${bar(l, Math.min(240, innerWidth - 134), 1, p.trou)}</button>`).join('')}</div>`
     : p.fam === 'p' ? `<div class="sw">${Object.keys(C.COLORS).map(c => dot(c, p.col === c, 'pkcol')).join('')}</div><div class="chips">${glassChip(p.col, 'pkcol')}</div><b style="display:block;margin-top:12px">${glass ? p.v ? 'Portes en verre' : 'Panneaux en verre' : esc(p.col)}</b>${`<div class="chips">${(glass ? ['', 'porte'] : VAR).map(v => `<button class="chip${p.v === v ? ' on' : ''}" data-a="pk" data-k="v" data-v="${v}" aria-pressed="${p.v === v}">${v ? v[0].toUpperCase() + v.slice(1) : glass ? 'Paroi' : 'Normal'}</button>`).join('')}</div>`}${bySide(sizes, s => s.split('|')[0]).map(r => `<div class="pans tailles">${r.map(s => { const [a, b] = s.split('|'); return `<button class="pan" data-a="pk" data-k="size" data-v="${s}" aria-pressed="${p.size === s}">${pane(C.panelId(p.col, a, b, p.v), LARGE.matches ? 1.2 : 1, '', p.size === s)}<em style="margin-top:9px">${fr(a)} × ${fr(b)}</em></button>`; }).join('')}</div>`).join('')}`
     : `<div class="sm">${Object.entries(C.SMALL).map(([k, n]) => `<button class="${p.s === k ? 'on' : ''}" data-a="pk" data-k="s" data-v="${k}" aria-pressed="${p.s === k}">${ICON[k]}${n}</button>`).join('')}</div>`);
 }
@@ -408,7 +408,7 @@ document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if (d.q) { const s = steps[d.q](d.v); s.set(Math.max(0, Math.round(+t.value) || 0)); t.value = s.get(); }
   else if (d.b) { holdName(); const P = U.build.plan; d.b === 'D' ? P.D = +t.value : P[d.b][+d.i] = +t.value; trim(P); render(); }
-  else if (d.c === 'keep') { U.keep = t.checked; render(); } else if (d.c === 'prio') U.prio = t.checked; else if (d.c === 'maxi') { U.maxi[d.i] = +t.value || 0; render(); } else if (d.c === 'idem') { U.dem = t.value; render(); } else if (d.c === 'trou') { U.pick.trou = t.checked; repick(); }
+  else if (d.c === 'keep') { U.keep = t.checked; render(); } else if (d.c === 'prio') U.prio = t.checked; else if (d.c === 'maxi') { U.maxi[d.i] = +t.value || 0; render(); } else if (d.c === 'idem') { U.dem = t.value; render(); } else if (d.c === 'trou') { const p = U.pick; p.trou = t.checked; if (p.trou && !C.FENDUS.includes(p.len)) p.len = 750; repick(); }
 });
 // Comme une app : ni pincement ni double-tap pour zoomer (Safari ignore le réglage de la page)
 for (const g of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(g, e => e.preventDefault(), { passive: false });
