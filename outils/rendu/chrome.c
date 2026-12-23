@@ -25,10 +25,11 @@ static int mat;   // 0 : chrome, 1 : plastique noir, 2 : acier zingué
 static float hexa(V p, float a) { float x = fabsf(p.x), z = fabsf(p.z); return mx(x, x * .5f + z * .8660254f) - a; }
 static float screw(float y, float r, float top) { float th = .198f + .0125f * sinf(y * 92); return smax(mx(r - th, r - .215f + mx(0, y - top + .07f) * 1.1f), y - top, .02f); }
 static float map(V p) {
-  if (scene == 4) {   // pied : base évasée, écrou à six pans, vis
+  if (scene >= 4) {   // 4 : pied, 5 : pied d'angle ; base évasée, écrou à six pans, vis
     p.y += .90f; float r = sqrtf(p.x * p.x + p.z * p.z), y = p.y, u = mx(0, mn(1, (y - .20f) / .42f));
     float prof = .985f - .60f * powf(u, .62f);                       // flanc concave
     float base = smax(smax(r - (y < .2f ? 1.f : prof), y - .66f, .03f), -y, .06f) * .62f;
+    if (scene == 5) base = smax(smax(smax(r - .645f, (r - .645f + (y - .44f) * 1.25f) * .62f, .05f), y - .60f, .03f), -y, .07f);   // base droite, épaule biseautée
     float nut = smax(smax(hexa(p, .365f), r - .43f + mx(0, y - 1.0f) * .55f, .035f), mx(y - 1.12f, .3f - y), .05f);
     nut = smax(nut, -mx(r - .275f, 1.06f - y), .02f);                // petit creux autour de la vis
     float pl = smax(base, -1e3f, .01f), sc = mx(screw(y, r, 1.93f), .9f - y) * .7f, k = .10f, h = mx(k - fabsf(pl - nut), 0) / k;
@@ -61,7 +62,7 @@ static V env(V d) {
           + box(.95f, 1.22f, -.7f, 1.0f, .03f, az, el) * .95f            // bande à droite
           + box(-.38f, .75f, .72f, 1.12f, .035f, az, el) * 1.35f         // plafonnier
           + box(1.75f, 2.7f, -.5f, .9f, .12f, az, el) * .5f + box(-2.9f, -1.9f, -.4f, .8f, .15f, az, el) * .55f;
-  if (scene == 4) a += .42f * (1 - ss(.5f, 1.3f, fabsf(az)));
+  if (scene >= 4) a += .42f * (1 - ss(.5f, 1.3f, fabsf(az)));
   if (scene == 3) a += (1 - ss(.55f, 1.25f, fabsf(az))) * (.16f + .62f * ss(-.55f, .5f, el + .22f * az)) * (el < .95f);   // grand réflecteur face à la poignée
   c = add(c, v(a, a, a * 1.015f)); return c; }
 static int march(V o, V d, float *t) { float s = *t; for (int i = 0; i < 240; i++) { float m = map(add(o, mul(d, s))); if (m < .0006f) { *t = s; return 1; } s += m * .75f; if (s > 14) return 0; } return 0; }
@@ -89,6 +90,7 @@ int main(int c, char **a) {
   else if (!strcmp(a[1], "boule")) { scene = 1; eye = v(1, .78f, 1.05f); half = 1.03f; }
   else if (!strcmp(a[1], "poignee")) { scene = 3; eye = v(-.10f, .30f, 1.0f); half = 1.04f; }
   else if (!strcmp(a[1], "pied")) { scene = 4; eye = v(.32f, .27f, 1.0f); half = 1.17f; }
+  else if (!strcmp(a[1], "pied-angle")) { scene = 5; eye = v(.32f, .27f, 1.0f); half = 1.17f; }
   else { scene = 2; eye = v(.0f, .32f, 1.0f); half = .76f; }
   F = mul(norm(eye), -1); R = norm(cross(F, v(0, 1, 0))); Up = cross(R, F);
   unsigned char *o = malloc(W * H * 4);

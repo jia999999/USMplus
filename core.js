@@ -70,7 +70,8 @@ const Core = (() => {
   /* Dessin en perspective : du fond vers l'avant, de gauche à droite et de bas en haut.
      lack = { longueur: nombre manquant } colore ces tubes en orange. */
   const FOOT = 0.936;   // largeur / hauteur de l'image du pied
-  function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet = 0 }) {
+  function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na] = [0, 0] }) {
+    const feet = nf + na;   // [pieds, pieds d'angle]
     const { W, H } = dims(pl), ox1 = pl.D * .42, oy1 = pl.D * .3;
     const k = Math.min((w - 2 * pad) / (W + ox1), (h - 2 * pad) / (H + oy1 + (feet ? 3.9 : 0) || 1), max), foot = feet ? 3.9 * k : 0;
     const ox = ox1 * k, oy = oy1 * k, X = [0], Y = [0], R = n => Math.round(n * 10) / 10;
@@ -120,8 +121,11 @@ const Core = (() => {
     }
     // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
     if (feet) { const b = []; for (const [c, r] of cells(pl)) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (!b.some(q => q[0] === x && q[1] === z)) b.push([x, z]);
+      // devant : les deux bouts puis le milieu ; derrière : de droite à gauche (les plus visibles d'abord)
+      const N = pl.cols.length, rank = ([x, z]) => z ? 100 - x : x === 0 ? 0 : x === N ? 1 : 2 + x;
       const fw = Math.max(4.4 * k, 4), fh = fw / FOOT;
-      s = b.sort((p, q) => p[1] - q[1] || p[0] - q[0]).slice(0, feet).sort((p, q) => q[1] - p[1]).map(([x, z]) => { const [X0, Y0] = P(x, 0, z); return `<image href="chrome-pied.webp" x="${R(X0 - fw / 2)}" y="${R(Y0 + foot + fw * .06 - fh)}" width="${R(fw)}" height="${R(fh)}"/>`; }).join('') + s; }
+      s = b.sort((p, q) => rank(p) - rank(q)).slice(0, feet).map((q, i) => [...q, i >= nf]).sort((p, q) => q[1] - p[1]).map(([x, z, angle]) => { const [X0, Y0] = P(x, 0, z), w = angle ? fw * .644 : fw;
+        return `<image href="chrome-pied${angle ? '-angle' : ''}.webp" x="${R(X0 - w / 2)}" y="${R(Y0 + foot + fw * .06 - fh)}" width="${R(w)}" height="${R(angle ? fh * .957 : fh)}"/>`; }).join('') + s; }
     const dots = new Set(); for (const [c, r] of cells(pl)) for (const x of [c, c + 1]) for (const l of flat ? [0] : [r, r + 1]) {
       dots.add(P(x, l, 0).map(R).join(' '));
       const right = x === pl.cols.length || !cells(pl).some(q => q[0] === x && (q[1] === l || q[1] === l - 1));
