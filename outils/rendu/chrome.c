@@ -19,9 +19,8 @@ static int scene;            // 0 : angle, 1 : boule seule, 2 : tube seul
 static int inhole;
 // t : position le long de l'axe, r : distance à l'axe
 static float hole(float t, float r) { float th = .265f + .02f * sinf(t * 62); float c = mx(r - th, .12f - t); float ch = mx(r - (.265f + (t - .90f) * 1.1f), .86f - t); return mn(c, ch); }
-static float tube(float t, float r) {
-  float body = smax(r - .80f, .86f - t, .07f), ring = smax(r - .725f, .60f - t, .04f); ring = mx(ring, t - 1.0f);
-  return mn(body, ring); }
+// le tube vient directement contre la boule, avec une arête à peine adoucie
+static float tube(float t, float r) { return smax(r - .80f, .585f - t, .035f); }
 static float map(V p) {
   if (scene == 2) return sqrtf(p.y * p.y + p.z * p.z) - .8f;
   float rx = sqrtf(p.y * p.y + p.z * p.z), ry = sqrtf(p.x * p.x + p.z * p.z), rz = sqrtf(p.x * p.x + p.y * p.y);

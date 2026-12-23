@@ -1,5 +1,5 @@
 // Hors connexion : on essaie toujours le réseau, et on garde une copie des fichiers de l'app.
-const N = 'usmplus-5', F = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'chrome-angle.webp', 'chrome-boule.webp'];
+const N = 'usmplus-6', F = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'chrome-angle.webp?v=2', 'chrome-boule.webp'];
 self.addEventListener('install', e => e.waitUntil(caches.open(N).then(c => c.addAll(F)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('usmplus-') && x !== N).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
