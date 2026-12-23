@@ -117,11 +117,12 @@ const Core = (() => {
     const base = (key, shades, op = 1) => { if (!has[key]) return ''; const d = path(corners(key)); return `<path d="${d}" fill="${hexOf(key)}"/>` + tone(d, shades, op); };
     const corners = key => { const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), z = t === 'b' ? 1 : 0;
       return t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)] : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)]; };
-    // tôle perforée : points en quinconce, espacés en centimètres
-    const holes = (q, a, b, col, dot) => { const [o, u, , v] = q, st = k > 1.6 ? 3.2 : 6, m = 2.2, dark = C2(col); let d = '';
-      for (let i = 0, y = m; y <= b - m; y += st / 2, i++) for (let x = m + (i % 2) * st / 2; x <= a - m; x += st) { const s = x / a, t = y / b;
-        d += `M${R(o[0] + (u[0] - o[0]) * s + (v[0] - o[0]) * t)} ${R(o[1] + (u[1] - o[1]) * s + (v[1] - o[1]) * t)}h.01`; }
-      return `<path d="${d}" stroke="${dark ? '#dedcd6' : '#8f8c84'}" stroke-width="${R(Math.max(.7, st * dot * k))}"/>`; };
+    // tôle perforée : petits trous serrés en quinconce, bord plein tout autour. Dessinés en centimètres puis
+    // projetés avec la tôle : ils s'aplatissent sur les côtés et le dessus, comme de vrais trous
+    const holes = (q, a, b, col) => { const st = Math.max(1.95, 2.7 / k), h = st / 2, nx = Math.max(1, Math.floor((a - 4.4) / st)), ny = Math.max(1, Math.floor((b - 4.4) / h)), x0 = (a - nx * st) / 2, y0 = (b - ny * h) / 2; let d = '';
+      for (let i = 0; i <= ny; i++) { const o = i % 2 ? h : 0; d += `M${sh(x0 + o)} ${sh(y0 + i * h)}h${sh((nx - (i % 2)) * st + .02)}`; }
+      const m = [0, 1].map(c => (q[0][c] + q[1][c] + q[2][c] + q[3][c]) / 4), u = [0, 1].map(c => (q[1][c] - q[0][c] + q[2][c] - q[3][c]) / 2 / a), v = [0, 1].map(c => (q[3][c] - q[0][c] + q[2][c] - q[1][c]) / 2 / b), n = x => Math.round(x * 1e4) / 1e4;
+      return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#8d8a82'}" stroke-width="${sh(st * .46)}" stroke-linecap="round" stroke-dasharray="0 ${sh(st)}" transform="matrix(${[u[0], u[1], v[0], v[1], m[0] - u[0] * a / 2 - v[0] * b / 2, m[1] - u[1] * a / 2 - v[1] * b / 2].map(n).join(' ')})"/>`; };
     // panneau intérieur : une ligne de trous le long des quatre bords
     const rim = (q, a, b, col, dot) => { const [o, u, , v] = q, st = k > 1.6 ? 1.9 : 3.6, m = 1.9; let d = '';
       const pt = (x, y) => { const s = x / a, t = y / b; d += `M${R(o[0] + (u[0] - o[0]) * s + (v[0] - o[0]) * t)} ${R(o[1] + (u[1] - o[1]) * s + (v[1] - o[1]) * t)}h.01`; };
@@ -132,7 +133,7 @@ const Core = (() => {
     const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const pts = corners(key);
       const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0])   // surélevée de 3 mm vers l'extérieur
-        + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .27 : .42)
+        + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col)
           : /^int/.test(v || '') ? rim(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .34 : .46) : '');
       if (t !== 'f' || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
