@@ -71,7 +71,7 @@ def tower(w, d, rows, hor=(), back=(), left=(), right=(), front=(), porte=(), h=
 P = {
  'Penderie double': tower(75, 35, [10, 35, 35, 50, 66], range(6), [1, 2], [2], [2], porte=[1]),
  'Penderie simple': tower(35, 35, [10, 35, 35, 50, 66], range(6), [2], [2], [2], porte=[1], b='Olive'),
- 'Meuble cave': tower(50, 35, [75, 75], [0, 2], [], [0, 1], [0, 1], h='Rouge', s='Gris clair'),
+ 'Meuble cave': dict(cols=[75, 75], rows=[50], D=35, off={}, hide=[], faces={**{f'h:{c}:{l}': 'Gris clair' for c in (0, 1) for l in (0, 1)}, 'v:0:0': 'Rouge', 'v:2:0': 'Rouge'}),
  'Consol vinyle': tower(75, 35, [35, 35], range(3), [0, 1], [0, 1], [0, 1], porte=[0]),
  'Consol Entrée': tower(75, 35, [35, 35, 10], range(4), [0, 1], [0, 1], [0, 1], porte=[0, 1]),
  'Cache pot': tower(50, 35, [35], [0, 1], [0], front=[0], h='Rouge', b='Rouge', f='Rouge'),

@@ -22,6 +22,15 @@ function change(msg, fn) { const before = JSON.stringify(S); fn(); S.libre = Obj
   S.journal = [{ d: new Date().toISOString(), t: msg }, ...S.journal].slice(0, 100); undo = before; save(); render(); toast(msg, 'undo'); }
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
+/* ---------- Corrections de dessins, appliquées une seule fois ---------- */
+const FIXES = [
+  // 1 : meuble 50 × 35 × 150 dessiné debout, en réalité couché (mêmes pièces)
+  d => d.meubles.forEach(m => { const p = m.plan; if (p && p.D === 35 && '' + p.cols === '50' && '' + p.rows === '75,75' && !p.faces['f:0:0'])
+    m.plan = { cols: [75, 75], rows: [50], D: 35, off: {}, hide: [], faces: { ...Object.fromEntries(['h:0:0', 'h:1:0', 'h:0:1', 'h:1:1'].map(k => [k, p.faces['v:0:0'] || 'Blanc'])), 'v:0:0': p.faces['h:0:0'] || 'Blanc', 'v:2:0': p.faces['h:0:0'] || 'Blanc' } }; }),
+];
+// À lancer sur des données à jour (après la synchronisation), pour ne pas créer deux versions différentes
+function migrate() { const n = S.maj || 0; if (n >= FIXES.length || !hasData()) return; FIXES.slice(n).forEach(f => f(S)); S.maj = FIXES.length; save(); if (!U.build && !sheetOpen()) render(); else U.stale = true; }
+
 /* ---------- Sauvegarde Cloudflare ---------- */
 let timer, busy = false;
 const api = async (method, body) => { const r = await fetch(srv.url + '/api/etat', { method, headers: { Authorization: 'Bearer ' + encodeURIComponent(srv.mdp), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
@@ -40,7 +49,7 @@ async function sync(first) {
     }
     status = 'Enregistré en ligne';
   } catch (e) { status = navigator.onLine === false ? 'Hors connexion, à enregistrer' : e.message === 'Failed to fetch' || e.name === 'TypeError' ? 'Serveur injoignable' : e.message; if (first) { busy = false; throw new Error(status); } }
-  busy = false; if (again) push(); const s = $('#sync'); if (s) s.textContent = status;
+  busy = false; if (again) push(); else if (status === 'Enregistré en ligne') migrate(); const s = $('#sync'); if (s) s.textContent = status;
 }
 const hasData = () => S.meubles.length || S.projets.length || C.sum(S.libre);
 function take(r) { S = r.data; S.journal ||= []; L = { data: S, rev: r.rev, dirty: false }; undo = null; keep(KEY, L); if (!U.build && !sheetOpen()) render(); else U.stale = true; }
@@ -268,7 +277,7 @@ const A = {
   tdel: v => { U.tray.splice(+v, 1); render(); },
   ranger: () => { const t = U.tray, n = t.reduce((a, r) => a + r.n, 0); U.tray = []; change(`${pl(n, 'pièce')} rangée${n > 1 ? 's' : ''} dans le stock`, () => t.forEach(r => S.libre[r.id] = (S.libre[r.id] || 0) + r.n)); },
   import: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (!C.valid(d)) throw 0; U.imp = d; sheet(`<h2>Importer cet inventaire ?</h2><p>${pl(C.sum(d.libre), 'pièce')} en stock, ${pl(d.meubles.length, 'meuble')} et ${pl(d.projets.length, 'projet')}.${hasData() ? ' Ils remplaceront ce qu’il y a dans l’app.' : ''}</p><button class="btn big dark" data-a="impok">Importer</button>`); } catch { toast('Ce fichier n’est pas un inventaire de l’app.'); } }; i.click(); },
-  impok: () => { close(); U.p = null; change('Inventaire importé', () => { S = U.imp; S.journal ||= []; U.m = firstM(); }); },
+  impok: () => { close(); U.p = null; change('Inventaire importé', () => { S = U.imp; S.journal ||= []; U.m = firstM(); }); if (!srv) migrate(); },
   export: () => { const t = JSON.stringify(S, null, 1); if (window.PREVIEW) return clip(t, 'Données copiées'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); const d = new Date(); a.download = `usmplus-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`; a.click(); },
   login: async (_, e) => { const url = $('#surl').value.trim().replace(/\/+$/, ''), mdp = $('#spass').value; if (!/^https:\/\//.test(url) && !/^http:\/\/localhost/.test(url)) return toast('L’adresse doit commencer par https://'); e.disabled = true; srv = { url, mdp };
     try { await sync(true); keep(CFG, srv); if (!U.conf) { close(); toast('Connecté'); } } catch (x) { srv = null; e.disabled = false; toast(x.message); } },
@@ -296,7 +305,7 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
 document.addEventListener('dblclick', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && srv) sync(); });
 addEventListener('online', () => sync());
-render(); if (srv) sync();
+render(); if (srv) sync(); else migrate();
 if ('serviceWorker' in navigator && !window.PREVIEW && location.protocol === 'https:') {
   // Nouvelle version : l'app se recharge toute seule, sauf si tu es en train de saisir quelque chose
   const had = !!navigator.serviceWorker.controller; let fresh = false;
