@@ -289,9 +289,9 @@ const steps = { qty: () => ({ get: () => U.qty, set: n => U.qty = Math.max(1, n)
 const bump = (el, d) => { const s = steps[el.dataset.k](el.dataset.v); s.set(Math.max(0, s.get() + d)); el.parentNode.querySelector('input').value = s.get(); };
 const holdName = () => { const n = $('#edname'); if (n && U.ed) { U.ed.nom = n.value; const c = $('#edstock'); if (c) U.ed.stock = c.checked; } const b = $('#bname'); if (b && U.build) U.build.nom = b.value; };
 const noSize = (P, k) => { const [a, b] = C.faceDim(P, k).sort((x, y) => x - y); return `Le panneau ${fr(a)} × ${fr(b)} n’existe pas.`; };
-// après un changement de dimension : les panneaux qui n'existent pas partent, les portes impossibles deviennent des panneaux
+// après un changement de dimension : les panneaux qui n'existent pas partent, les portes et les troués impossibles deviennent des panneaux normaux
 function trim(P) { let n = 0, d = 0; for (const k of C.usedFaces(P)) { const [c, v] = P.faces[k].split('|'); if (C.faceOk(P, k, v)) continue; if (C.faceOk(P, k)) { P.faces[k] = c; d++; } else { delete P.faces[k]; n++; } }
-  if (n || d) toast([n && `${pl(n, 'panneau').replace('panneaus', 'panneaux')} retiré${n > 1 ? 's' : ''}`, d && `${pl(d, 'porte')} remplacée${d > 1 ? 's' : ''} par un panneau`].filter(Boolean).join(', ') + ' : cette taille n’existe pas.'); }
+  if (n || d) toast([n && `${pl(n, 'panneau').replace('panneaus', 'panneaux')} retiré${n > 1 ? 's' : ''}`, d && `${pl(d, 'côté')} remplacé${d > 1 ? 's' : ''} par un panneau normal`].filter(Boolean).join(', ') + ' : cette taille n’existe pas.'); }
 const fitCell = B => { B.cell = [Math.min(B.cell[0], B.plan.cols.length - 1), Math.min(B.cell[1], B.plan.rows.length - 1)]; };
 const startBuild = o => { const p = o.plan ? copy(o.plan) : C.newPlan(); p.off ||= {}; p.hide ||= []; if (!p.rows.length) p.rows = [35]; U.build = { ...o, plan: p, was: JSON.stringify(p), cell: [0, 0], col: 'Blanc' }; U.tab = 'projets'; close(); render(1); };
 
@@ -343,7 +343,7 @@ const A = {
   // un appui sélectionne la case, un second l'enlève ; un appui sur une case vide la remet
   cell: v => { const B = U.build, same = B.cell.join(':') === v; B.cell = v.split(':').map(Number); if (same || B.plan.off[v]) return A.celloff(); render(); }, celloff: () => { const B = U.build, k = B.cell.join(':'); if (B.plan.off[k]) delete B.plan.off[k]; else if (C.cells(B.plan).length > 1) B.plan.off[k] = 1; else return toast('Il faut garder au moins une case.'); render(); },
   bcol: v => { U.build.col = v; render(); },
-  face: k => { const B = U.build, F = B.plan.faces, c = (F[k] || '').split('|')[0], door = /porte/.test(F[k] || ''), non = !C.faceOk(B.plan, k); if (non && !F[k]) return toast(noSize(B.plan, k)); if (non) delete F[k]; else if (!F[k] || c !== B.col) F[k] = B.col; else if (!/\|/.test(F[k])) F[k] = B.col + '|troué'; else if (/trou/.test(F[k])) F[k] = B.col + '|intérieur'; else if (!door && C.faceOk(B.plan, k, 'porte')) F[k] = B.col + '|porte'; else delete F[k]; render(); },
+  face: k => { const B = U.build, F = B.plan.faces, c = (F[k] || '').split('|')[0], door = /porte/.test(F[k] || ''), non = !C.faceOk(B.plan, k); if (non && !F[k]) return toast(noSize(B.plan, k)); if (non) delete F[k]; else if (!F[k] || c !== B.col) F[k] = B.col; else if (!/\|/.test(F[k]) && C.faceOk(B.plan, k, 'troué')) F[k] = B.col + '|troué'; else if (!/\|/.test(F[k]) || /trou/.test(F[k])) F[k] = B.col + '|intérieur'; else if (!door && C.faceOk(B.plan, k, 'porte')) F[k] = B.col + '|porte'; else delete F[k]; render(); },
   grow: v => { const P = U.build.plan, i = P[v].length; P[v].push(P[v][i - 1]);
     // la nouvelle rangée reprend les panneaux de la précédente
     for (const [k, f] of Object.entries(P.faces)) { const [t, a, b] = k.split(':').map((x, j) => j ? +x : x); if (v === 'rows') { if (t === 'h' ? b === i : b === i - 1) P.faces[`${t}:${a}:${b + 1}`] = f; } else if (t === 'v' ? a === i : a === i - 1) P.faces[`${t}:${a + 1}:${b}`] = f; } render(); },

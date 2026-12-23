@@ -20,7 +20,9 @@ const Core = (() => {
   const doorOk = (w, h) => (PORTES[w] || []).includes(+h);
   // plateaux : les coulissants du catalogue USM (la tablette fixe est une autre pièce)
   const PLATEAUX = ['35|39.5', '35|50', '35|75', '39.5|50', '50|50', '50|75'];
-  const sizes = v => { if (/^plateau/.test(v || '')) return [...PLATEAUX]; const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
+  const TROUES = ['25|35', '25|50', '25|75', '35|35', '35|39.5', '35|50', '35|75', '50|50', '50|75'];
+  const troueOk = (x, y) => TROUES.includes([+x, +y].sort((m, n) => m - n).join('|'));
+  const sizes = v => { if (/^plateau/.test(v || '')) return [...PLATEAUX]; if (/^trou/.test(v || '')) return [...TROUES]; const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
   const parse = id => {
     const p = id.split('|');
     if (p[0] === 't') return { fam: 't', len: +p[1], v: p[2] || '' };
@@ -56,7 +58,7 @@ const Core = (() => {
   }
   function edges(pl) { const m = new Map(); for (const [c, r] of cells(pl)) for (const [k, l] of edgesOf(pl, c, r)) m.set(k, Math.round(l * 10)); return m; }
   const faceDim = (pl, key) => { const [t, x, y] = key.split(':'); return t === 'h' ? [pl.D, pl.cols[x]] : t === 'v' ? [pl.D, pl.rows[y]] : [pl.rows[y], pl.cols[x]]; };   // façade : hauteur, largeur
-  const faceOk = (pl, key, v) => { const [a, b] = faceDim(pl, key); return /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : panelOk(a, b); };
+  const faceOk = (pl, key, v) => { const [a, b] = faceDim(pl, key); return /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : panelOk(a, b); };
   function faceId(pl, key) {
     const [col, v] = pl.faces[key].split('|'), [a, b] = faceDim(pl, key);
     return panelId(col, a, b, v);
