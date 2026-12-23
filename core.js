@@ -21,7 +21,7 @@ const Core = (() => {
   };
   const name = id => {
     const p = parse(id);
-    if (p.fam === 't') return `Tube ${p.len} mm${p.v ? ' ' + p.v : ''}`;
+    if (p.fam === 't') return `Tube ${p.len} mm${p.v ? ' fendu' : ''}`;   // « trou » dans l'identifiant = tube fendu
     if (p.fam === 'p') { const w = /^(porte|plateau)/.exec(p.v), rest = w ? p.v.slice(w[1].length) : p.v ? ' ' + p.v : '';
       return `${w ? w[1][0].toUpperCase() + w[1].slice(1) : 'Panneau'} ${fr(p.a)} × ${fr(p.b)}${rest}, ${p.col.toLowerCase()}`; }
     return p.fam === 's' ? SMALL[p.name] || p.name : p.name;

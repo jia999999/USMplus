@@ -48,7 +48,9 @@ function conflict(r) { sheet(`<h2>Deux versions différentes</h2><p>Le stock a c
   <button class="btn big dark" data-a="keep-here">Celle de ce téléphone</button><p></p><button class="btn big" data-a="keep-there">Celle en ligne</button>`); U.conf = r; }
 
 /* ---------- Petits dessins ---------- */
-const bar = (len, w, n = 1, trou) => `<span class="bar${n ? '' : ' none'}${trou ? ' hole' : ''}" style="width:${Math.round(len / 750 * w)}px"></span>`;
+// tube fendu : une fente à 60 mm de chaque bout (allongée pour rester lisible en petit), et deux petits trous au milieu des grands
+const slots = (len, up) => [[62, 50], [len - 62, 50], ...(len >= 500 ? [[len / 2 - 40, 8], [len / 2 + 40, 8]] : [])].map(([x, l]) => `<i${l < 9 ? ' class="o"' : ''} style="${up ? 'top' : 'left'}:${(x - l / 2) / len * 100}%${l < 9 ? '' : `;${up ? 'height' : 'width'}:${l / len * 100}%`}"></i>`).join('');
+const bar = (len, w, n = 1, fendu) => `<span class="bar${n ? '' : ' none'}" style="width:${Math.round(len / 750 * w)}px">${fendu ? slots(len) : ''}</span>`;
 const pane = (id, k, txt = '', on) => { const p = C.parse(id), [bg, ink] = C.COLORS[p.col] || ['#ccc', '#17181a'];
   return `<span class="pl${/porte/.test(p.v) ? ' porte' : /trou/.test(p.v) ? ' trou' : ''}${on ? ' on' : ''}" style="width:${Math.round(p.b * k)}px;height:${Math.round(p.a * k)}px;background-color:${bg};color:${ink}${/trou/.test(p.v) ? `;--trou:${ink === '#ffffff' ? '#dedcd6' : '#8f8c84'}` : ''}">${/trou/.test(p.v) && txt !== '' ? `<span style="background:${bg}">${txt}</span>` : txt}</span>`; };
 const thumb = (id, w = 74) => { const p = C.parse(id); return p.fam === 't' ? bar(p.len, w, 1, p.v) : p.fam === 'p' ? pane(id, w / 85) : p.fam === 's' && p.name !== 'boule' ? `<span class="ic">${ICON[p.name] || ''}</span>` : p.fam === 's' ? '<span class="ball"></span>' : ''; };
@@ -70,7 +72,7 @@ function vPieces() {
     b += `<button class="hero" data-a="piece" data-v="s|boule">${HERO}<span><b>${nb('s|boule')}</b>boules<br><small style="font-size:15px;font-weight:400">${f ? pl(C.total(S, 's|boule') - nb('s|boule'), 'montée') : 'dont ' + pl(S.libre['s|boule'] || 0, 'libre')}</small></span></button>
     <div class="small">${[['connecteur', 'connec­teurs'], ['pied', 'pieds'], ['pied-angle', "pieds d'angle"], ['connecteur-boule', 'connec­teurs de boules'], ['support-penderie', 'supports penderie']].map(([k, n]) => `<button data-a="piece" data-v="s|${k}"><b>${nb('s|' + k)}</b>${n}</button>`).join('')}</div>
     <div class="sec row" style="margin-top:12px"><h2>Tubes à l'échelle, en mm</h2><b>${tot(t)} ${f ? 'libres' : 'au total'}</b></div>
-    ${t.map(i => { const p = C.parse(i), n = nb(i); return `<button class="tube" data-a="piece" data-v="${esc(i)}" aria-label="${esc(C.name(i))}, ${n}"><b>${p.len}</b><span>${bar(p.len, 205, n, p.v)}${p.v ? esc(p.v) : ''}</span><strong${n ? '' : ' class="soft"'}>${n}</strong></button>`; }).join('')}`;
+    ${t.map(i => { const p = C.parse(i), n = nb(i); return `<button class="tube" data-a="piece" data-v="${esc(i)}" aria-label="${esc(C.name(i))}, ${n}"><b>${p.len}</b><span>${bar(p.len, 205, n, p.v)}${p.v ? 'fendu' : ''}</span><strong${n ? '' : ' class="soft"'}>${n}</strong></button>`; }).join('')}`;
   } else if (U.sub === 'panneaux') {
     const p = by('p').filter(nb), cols = Object.keys(C.COLORS).filter(c => p.some(i => C.parse(i).col === c));
     if (!cols.includes(U.col)) U.col = '';
@@ -96,7 +98,7 @@ const stepper = (k, n, s = '', id = '') => `<div class="step ${s}"><button data-
 const dimTxt = plan => { const d = C.dims(plan); return [d.W, d.D, d.H].filter(Boolean).map(fr).join(' × ') + ' cm'; };
 function composition(parts) {
   const ids = C.sorted(Object.keys(parts).filter(i => parts[i])), g = k => ids.filter(i => i[0] === k);
-  return `<div class="comp"><div>${g('t').map(i => { const p = C.parse(i); return `<div><div class="row"><span>${p.len} mm${p.v ? ' ' + esc(p.v) : ''}</span><b>× ${parts[i]}</b></div>${bar(p.len, 160, 1, p.v)}</div>`; }).join('') || '<small>Aucun tube</small>'}</div><div>
+  return `<div class="comp"><div>${g('t').map(i => { const p = C.parse(i); return `<div><div class="row"><span>${p.len} mm${p.v ? ' fendu' : ''}</span><b>× ${parts[i]}</b></div>${bar(p.len, 160, 1, p.v)}</div>`; }).join('') || '<small>Aucun tube</small>'}</div><div>
   ${g('s').map(i => `<div class="row" style="justify-content:flex-start;gap:8px;font-size:14px">${i === 's|boule' ? '<span class="ball"></span>' : ''}<span><b style="font-size:16px">× ${parts[i]}</b> ${esc(C.name(i).toLowerCase().replace(/^\S+/, w => parts[i] > 1 ? w + 's' : w))}</span></div>`).join('')}
   <div class="mini">${g('p').map(i => `<div>${pane(i, .85)}<b style="font-size:16px">× ${parts[i]}</b> ${esc([C.parse(i).col === 'Blanc' ? '' : C.parse(i).col.toLowerCase(), C.parse(i).v].filter(Boolean).join(' '))}</div>`).join('')}</div>${g('a').map(i => `<div><b>× ${parts[i]}</b> ${esc(C.name(i))}</div>`).join('')}</div></div>`;
 }
@@ -136,7 +138,7 @@ function vProjets() {
 const tubeLack = l => { const o = {}; for (const i in l) { const p = C.parse(i); if (p.fam === 't' && !p.v) o[p.len] = l[i]; } return o; };
 function vProjet(p) {
   const st = C.projectState(S, p.id), n = C.sum(st.lack), ids = C.sorted(Object.keys(st.lack)), miss0 = Object.keys(st.lack0);
-  const pip = (i, ko) => { const q = C.parse(i); return q.fam === 't' ? `<span class="${ko ? 'ko' : ''}" style="height:${Math.round(q.len / 750 * 105)}px"></span>` : q.fam === 'p' ? `<span class="${ko ? 'ko' : ''}" style="width:${Math.round(q.b * .55)}px;height:${Math.round(q.a * .55)}px;background:${C.COLORS[q.col]?.[0]};box-shadow:${ko ? 'none' : 'inset 0 0 0 1px rgba(23,24,26,.2)'}"></span>` : `<span class="bl ${ko ? 'ko' : ''}"></span>`; };
+  const pip = (i, ko) => { const q = C.parse(i); return q.fam === 't' ? `<span class="${ko ? 'ko' : ''}" style="height:${Math.round(q.len / 750 * 105)}px">${q.v ? slots(q.len, 1) : ''}</span>` : q.fam === 'p' ? `<span class="${ko ? 'ko' : ''}" style="width:${Math.round(q.b * .55)}px;height:${Math.round(q.a * .55)}px;background:${C.COLORS[q.col]?.[0]};box-shadow:${ko ? 'none' : 'inset 0 0 0 1px rgba(23,24,26,.2)'}"></span>` : `<span class="bl ${ko ? 'ko' : ''}"></span>`; };
   const cand = S.meubles.map(m => ({ m, g: miss0.map(i => [i, Math.min(m.parts[i] || 0, st.lack0[i])]).filter(x => x[1]) })).filter(x => x.g.length || (p.demonte || []).includes(x.m.id)).sort((a, b) => b.g.reduce((s, x) => s + x[1], 0) - a.g.reduce((s, x) => s + x[1], 0)).slice(0, 8);
   const ok = C.clean(C.sorted(Object.keys(st.need)).reduce((o, i) => (o[i] = st.need[i] - (st.lack[i] || 0), o), {})), k = S.projets.indexOf(p);
   return `<button class="link" data-a="p" data-v="" style="margin-top:-12px">‹ Projets</button><h1>${esc(p.nom)}</h1>${p.plan ? `<div class="soft" style="margin-top:4px">${dimTxt(p.plan)}</div>${drawing(p.plan, 350, 240, { lack: tubeLack(st.lack) })}` : ''}
@@ -180,7 +182,7 @@ const ICON = { boule: '<span class="ball" style="width:44px;height:44px"></span>
 function picker() {
   const p = U.pick, sizes = [...new Set([...known().filter(i => i[0] === 'p').map(i => { const q = C.parse(i); return q.a + '|' + q.b; }), '17.5|35', '17.5|50', '17.5|75', '25|35', '25|50', '35|35', '35|50', '35|75', '50|50', '50|75'])].sort((x, y) => { const [a, b] = x.split('|'), [c, d] = y.split('|'); return a - c || b - d; });
   return `<div class="three">${[['t', 'Tubes'], ['p', 'Panneaux'], ['s', 'Boules']].map(([k, t]) => `<button class="chip${p.fam === k ? ' on' : ''}" data-a="pk" data-k="fam" data-v="${k}" aria-pressed="${p.fam === k}">${t}</button>`).join('')}</div>` + (
-    p.fam === 't' ? `<div style="margin-top:10px">${C.TUBES.map(l => `<button class="pt${p.len === l ? ' on' : ''}" data-a="pk" data-k="len" data-v="${l}" aria-pressed="${p.len === l}"><b>${l}</b>${bar(l, 240, 1, p.trou && p.len === l)}</button>`).join('')}</div><label class="ck"><input type="checkbox" data-c="trou" ${p.trou ? 'checked' : ''}><span>Tube avec trou</span></label>`
+    p.fam === 't' ? `<div style="margin-top:10px">${C.TUBES.map(l => `<button class="pt${p.len === l ? ' on' : ''}" data-a="pk" data-k="len" data-v="${l}" aria-pressed="${p.len === l}"><b>${l}</b>${bar(l, 240, 1, p.trou && p.len === l)}</button>`).join('')}</div><label class="ck"><input type="checkbox" data-c="trou" ${p.trou ? 'checked' : ''}><span>Tube fendu</span></label>`
     : p.fam === 'p' ? `<div class="sw">${Object.keys(C.COLORS).map(c => dot(c, p.col === c, 'pkcol')).join('')}</div><b style="display:block;margin-top:12px">${esc(p.col)}</b>${bySide(sizes, s => s.split('|')[0]).map(r => `<div class="pans">${r.map(s => { const [a, b] = s.split('|'); return `<button class="pan" data-a="pk" data-k="size" data-v="${s}" aria-pressed="${p.size === s}">${pane(C.panelId(p.col, a, b, p.v), 1.2, '', p.size === s)}<em style="margin-top:9px">${fr(a)} × ${fr(b)}</em></button>`; }).join('')}</div>`).join('')}<div class="chips">${VAR.map(v => `<button class="chip${p.v === v ? ' on' : ''}" data-a="pk" data-k="v" data-v="${v}" aria-pressed="${p.v === v}">${v ? v[0].toUpperCase() + v.slice(1) : 'Normal'}</button>`).join('')}</div>`
     : `<div class="sm">${Object.entries(C.SMALL).map(([k, n]) => `<button class="${p.s === k ? 'on' : ''}" data-a="pk" data-k="s" data-v="${k}" aria-pressed="${p.s === k}">${ICON[k]}${n}</button>`).join('')}</div>`);
 }
