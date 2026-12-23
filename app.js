@@ -72,9 +72,9 @@ function vPieces() {
   } else if (U.sub === 'panneaux') {
     const p = by('p').filter(nb), cols = Object.keys(C.COLORS).filter(c => p.some(i => C.parse(i).col === c));
     if (!cols.includes(U.col)) U.col = '';
-    const vis = p.filter(i => !U.col || C.parse(i).col === U.col), blk = (t, l) => l.length ? `<div class="sec row"><h2>${t}, en cm</h2><b>${tot(l)} ${f ? 'libres' : 'au total'}</b></div><div class="pans">${l.map(i => { const q = C.parse(i); return `<button class="pan" data-a="piece" data-v="${esc(i)}">${pane(i, 1.85, nb(i))}<em>${fr(q.a)} × ${fr(q.b)}</em><i>${esc([q.col === 'Blanc' ? '' : q.col, q.v].filter(Boolean).join(', '))}</i></button>`; }).join('')}</div>` : '';
+    const vis = p.filter(i => !U.col || C.parse(i).col === U.col), blk = (c, l) => l.length ? `<section class="coul"><div class="row" style="background:${C.COLORS[c][0]};color:${C.COLORS[c][1]}"><h2>${esc(c)}</h2><b>${f ? pl(tot(l), 'libre') : tot(l) + ' au total'}</b></div><div class="pans">${l.map(i => { const q = C.parse(i); return `<button class="pan" data-a="piece" data-v="${esc(i)}">${pane(i, 1.85, nb(i))}<em>${fr(q.a)} × ${fr(q.b)}</em><i>${esc(q.v)}</i></button>`; }).join('')}</div></section>` : '';
     b += `<div class="sw"><button class="chip${U.col ? '' : ' on'}" data-a="col" data-v="" aria-pressed="${!U.col}">Tout</button>${cols.map(c => dot(c, U.col === c, 'col')).join('')}</div>`
-      + blk('Couleurs', vis.filter(i => C.parse(i).col !== 'Blanc')) + blk('Blanc', vis.filter(i => C.parse(i).col === 'Blanc'));
+      + `<small style="display:block;margin-top:14px">${tot(vis)} ${f ? 'libres' : 'au total'}, dimensions en cm</small>` + cols.map(c => blk(c, vis.filter(i => C.parse(i).col === c))).join('');
   } else b += `<div class="list" style="margin-top:14px">${by('a').map(i => `<button class="edit" style="border:0;border-bottom:1px solid var(--line);background:none;text-align:left;min-height:52px" data-a="piece" data-v="${esc(i)}"><span style="font-size:17px">${esc(C.name(i))}</span><strong style="font-size:22px">${nb(i)}</strong></button>`).join('')}</div>`;
   return b;
 }
