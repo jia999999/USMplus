@@ -13,6 +13,12 @@ test('une case retirée enlève ses pièces', () => {
   const p = { ...box(35, 35, [35, 35]), cols: [35, 35], off: { '1:1': 1 } };
   assert.equal(C.calc(p)['s|boule'], 16);
 });
+test('un tube enlevé sort du calcul, sa boule aussi quand plus rien ne la tient', () => {
+  const p = box(50, 35, [35]); p.hide = ['w:0:0:0']; const c = C.calc(p);
+  assert.deepEqual([c['s|boule'], c['s|connecteur'], c['t|500|'], c['s|pied']], [8, 22, 3, 4]);
+  p.hide = ['w:0:0:0', 'v:0:0:0', 'd:0:0']; const e = C.calc(p);
+  assert.deepEqual([e['s|boule'], e['t|500|'], e['t|350|'], e['s|pied']], [7, 3, 6, 3]);
+});
 if (S) {
   test('fichier valide', () => assert.ok(C.valid(S)));
   test('le calcul retrouve boules, tubes et panneaux des meubles réels', () => {

@@ -54,13 +54,13 @@ const Core = (() => {
   }
   const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); }
     return Object.keys(pl.faces).filter(k => pl.faces[k] && ok.has(k)); };
+  // boules tenues par au moins un tube : une boule sans tube disparaît avec lui
+  const joints = pl => { const n = new Set(); for (const k of edges(pl).keys()) { const [t, a, b, z] = k.split(':'); if (t === 'w') n.add(`${a}:${b}:${z}`).add(`${+a + 1}:${b}:${z}`); else if (t === 'd') n.add(`${a}:${b}:0`).add(`${a}:${b}:1`); else n.add(`${a}:${b}:${z}`).add(`${a}:${+b + 1}:${z}`); } return n; };
   function calc(pl) {
     const o = {}, inc = (k, n = 1) => { if (n) o[k] = (o[k] || 0) + n; };
-    const nodes = new Set(), low = {}, flat = !pl.rows.length;
-    for (const [c, r] of cells(pl)) for (const x of [c, c + 1]) for (const z of [0, 1]) for (const l of flat ? [0] : [r, r + 1]) {
-      nodes.add(`${x}:${l}:${z}`); if (l === 0) low[`${x}:${z}`] = 1; }
+    const nodes = joints(pl), low = [...nodes].filter(n => n.split(':')[1] === '0');
     const e = edges(pl);
-    inc('s|boule', nodes.size); inc('s|connecteur', e.size * 2); inc('s|pied', Object.keys(low).length);
+    inc('s|boule', nodes.size); inc('s|connecteur', e.size * 2); inc('s|pied', low.length);
     for (const l of e.values()) inc(`t|${l}|`);
     for (const k of usedFaces(pl)) inc(faceId(pl, k));
     return o;
@@ -79,22 +79,22 @@ const Core = (() => {
     // chrome : bande de lumière franche, puis horizon sombre, puis reflet du sol
     + grad('u-tube', 0, 1, ...[[0, '#54585b'], [.08, '#8e9295'], [.17, '#d3d5d6'], [.25, '#fff'], [.44, '#fff'], [.5, '#a9acae'], [.58, '#45484b'], [.7, '#4f5254'], [.8, '#8f8e8a'], [.9, '#c0bdb6'], [.96, '#8f8d89'], [1, '#4b4e50']].map(q => [...q, 1]))
     + grad('u-manque', 0, 1, ...[[0, '#8f2a05'], [.1, '#cf4310'], [.25, '#ffb594'], [.4, '#ff9c72'], [.52, '#e04f16'], [.62, '#a93207'], [.75, '#b93a0a'], [.9, '#e2622e'], [1, '#8a2804']].map(q => [...q, 1])) + '</defs>';
-  function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na] = [0, 0] }) {
+  function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na] = [0, 0], pick }) {
     const feet = nf + na;   // [pieds, pieds d'angle]
     const { W, H } = dims(pl), ox1 = pl.D * .37, oy1 = pl.D * .27, q0 = pl.D / (pl.D + 2.2 * Math.max(W, H) + 120);   // q0 : la profondeur rapetisse, comme à l'œil
     const k = Math.min((w - 2 * pad) / (W + ox1), (h - 2 * pad) / (H + oy1 + (feet ? 3.9 : 0) || 1), max), foot = feet ? 3.9 * k : 0;
     const ox = ox1 * k, oy = oy1 * k, X = [0], Y = [0], R = n => Math.round(n * 10) / 10;
     pl.cols.forEach(c => X.push(X.at(-1) + c * k)); pl.rows.forEach(r => Y.push(Y.at(-1) - r * k));
     const P = (x, l, z) => { x = X[x]; l = Y[l]; return +z ? [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0] : [x, l]; };
-    const bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = pl.faces;
+    const held = joints(pl), bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = pl.faces;
     const ends = key => { const [t, a, b, z] = key.split(':'); return t === 'w' ? [P(+a, b, +z), P(+a + 1, b, +z)] : t === 'd' ? [P(a, b, 0), P(a, b, 1)] : [P(a, b, +z), P(a, +b + 1, +z)]; };
     // tube de 19 mm et boule de 25 mm
     const TW = Math.max(1.9 * k, 1.5 * edge), BW = Math.max(1.38 * k, .98 * edge), sh = n => Math.round(n * 100) / 100;
     const line = key => { const [p, q] = ends(key), x = q[0] - p[0], y = q[1] - p[1], d = key[0] === 'd', t = TW * (d ? 1 - q0 / 2 : key.endsWith(':1') ? 1 - q0 : 1);
       // un tube de profondeur arrive devant la boule du fond, et s'arrête sur elle
       const l = Math.hypot(x, y) - (d ? BW * .42 : 0);
-      return `<rect y="${sh(-t / 2)}" width="${R(l)}" height="${sh(t)}"${d ? ` rx="${sh(t * .16)}"` : ''} fill="url(#u-${bad.has(key) ? 'manque' : 'tube'})" transform="translate(${R(p[0])} ${R(p[1])})rotate(${sh(Math.atan2(y, x) * 180 / Math.PI)})"/>`; };
-    const ball = (x, l, z) => { const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<image href="chrome-schema${z ? '' : '-face'}.webp" x="${sh(p[0] - r)}" y="${sh(p[1] - r)}" width="${sh(2 * r)}" height="${sh(2 * r)}"/>`; };
+      return `<rect${pick ? ` data-e="${key}"` : ''} y="${sh(-t / 2)}" width="${R(l)}" height="${sh(t)}"${d ? ` rx="${sh(t * .16)}"` : ''} fill="url(#u-${bad.has(key) ? 'manque' : 'tube'})" transform="translate(${R(p[0])} ${R(p[1])})rotate(${sh(Math.atan2(y, x) * 180 / Math.PI)})"/>`; };
+    const ball = (x, l, z) => { if (!held.has(`${x}:${l}:${z}`)) return ''; const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<image href="chrome-schema${z ? '' : '-face'}.webp" x="${sh(p[0] - r)}" y="${sh(p[1] - r)}" width="${sh(2 * r)}" height="${sh(2 * r)}"/>`; };
     const path = pts => 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z';
     const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]), n = d / Math.max(.2, Math.abs(u[0] * v[1] - u[1] * v[0])); return [a[0] + (u[0] + v[0]) * n, a[1] + (u[1] + v[1]) * n]; });
     const hexOf = key => (COLORS[has[key].split('|')[0]] || ['#ccc'])[0], tone = (d, shades, op) => shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('');
@@ -160,7 +160,7 @@ const Core = (() => {
         + B([c, r, 0], [d, r, 0], [c, u, 0], [d, u, 0]);
     }
     // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
-    const low = []; for (const [c, r] of cs) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (!low.some(q => q[0] === x && q[1] === z)) low.push([x, z]);
+    const low = []; for (const [c, r] of cs) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (held.has(`${x}:0:${z}`) && !low.some(q => q[0] === x && q[1] === z)) low.push([x, z]);
     if (feet) {
       // devant : les deux bouts puis le milieu ; derrière : de droite à gauche (les plus visibles d'abord)
       const N = pl.cols.length, rank = ([x, z]) => z ? 100 - x : x === 0 ? 0 : x === N ? 1 : 2 + x;
@@ -170,6 +170,9 @@ const Core = (() => {
     // ombre douce au sol, sous l'emprise du meuble
     if (low.length) { const xs = low.map(q => q[0]), a = Math.min(...xs), b = Math.max(...xs), d = path([P(a, 0, 0), P(b, 0, 0), P(b, 0, 1), P(a, 0, 1)].map(p => [p[0], p[1] + foot + .6 * k]));
       s = `<path d="${d}" fill="${INK}" fill-opacity=".15"/>` + Array.from({ length: 11 }, (_, i) => `<path d="${d}" stroke="${INK}" stroke-opacity="${(.034 - i * .0022).toFixed(3)}" stroke-width="${R((1 + i) * .95 * k)}"/>`).join('') + s; }
+    // en mode dessin, l'emplacement des tubes enlevés reste visible pour pouvoir les remettre
+    if (pick && (pl.hide || []).length) for (const key of edges({ ...pl, hide: [] }).keys()) if (pl.hide.includes(key)) { const [p, q] = ends(key), d = `M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`;
+      s += `<path d="${d}" stroke="#fff" stroke-opacity=".7" stroke-width="${sh(TW * .55 + 1.4)}"/><path data-e="${key}" d="${d}" stroke="#1f4e86" stroke-width="${sh(Math.max(1.6, TW * .4))}" stroke-dasharray="${sh(TW * .9 + 1)} ${sh(TW * .8 + 1.5)}"/>`; }
     const gw = W * k + ox, gh = -Y.at(-1) + oy + foot;
     return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: DEFS + s, pos: (vw, vh) => `translate(${R((vw - gw) / 2)} ${R(vh - pad - foot)})` };
   }
@@ -224,6 +227,6 @@ const Core = (() => {
   const newPlan = () => ({ cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'h:0:0': 'Blanc', 'h:0:1': 'Blanc', 'v:0:0': 'Blanc', 'v:1:0': 'Blanc', 'b:0:0': 'Blanc' } });
   const valid = d => d && d.v === 1 && d.libre && typeof d.libre === 'object' && Array.isArray(d.meubles) && Array.isArray(d.projets)
     && [d.libre, ...d.meubles.map(m => m.parts)].every(o => o && Object.values(o).every(n => Number.isInteger(n) && n >= 0));
-  return { kind, badEdges, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, ideas, newPlan, valid };
+  return { kind, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, ideas, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
