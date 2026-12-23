@@ -104,7 +104,8 @@ const Core = (() => {
           : /^int/.test(v || '') ? rim(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .34 : .46) : '');
       if (t === 'h' || t === 'v') return q;
       if (z || !/porte/.test(v || '')) return q;
-      const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0); return q + `<circle cx="${R((m[0] + n[0]) / 2)}" cy="${R(m[1] + Math.min(7 * k, 16))}" r="${R(Math.min(2.2 * k, 5))}" fill="#6d7174" stroke="#fff" stroke-width=".8"/>`; };
+      const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0); const S = Math.max(5.4 * k, 4.5), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 20) ;
+      return q + `<ellipse cx="${R(cx + S * .05)}" cy="${R(cy + S * .12)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="#17181a" fill-opacity=".28" stroke="none"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
     let s = '';
     const flat = !pl.rows.length, has = pl.faces;
     for (const [c, r] of cells(pl)) {
