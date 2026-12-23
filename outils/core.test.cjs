@@ -84,3 +84,10 @@ test('panneaux plante', () => {
   const p = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'f:0:0': 'Blanc|plante', 'v:0:0': 'Blanc|plante' } }; assert.ok(['h:0:0', 'v:0:0', 'b:0:0', 'f:0:0'].every(k => C.faceOk(p, k, 'plante')));
   assert.equal(C.calc(p)['p|Blanc|35|75|plante'], 1); assert.equal(C.name('p|Blanc|35|75|plante'), 'Panneau plante 35 × 75, blanc');
 });
+test('panneaux en verre', () => {
+  assert.equal(C.sizes('', C.VERRE).length, 12); assert.ok(!C.COLORS[C.VERRE]); assert.equal(C.name('p|Verre|35|75|'), 'Panneau en verre 35 × 75');
+  const p = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'b:0:0': 'Verre', 'v:0:0': 'Verre' } }; assert.equal(C.calc(p)['p|Verre|35|75|'], 1); assert.equal(C.calc(p)['p|Verre|35|35|'], 1);
+  assert.ok(C.faceOk(p, 'b:0:0', '', C.VERRE)); assert.ok(!C.faceOk(p, 'b:0:0', 'troué', C.VERRE)); assert.ok(!C.faceOk({ ...p, rows: [17.5] }, 'b:0:0', '', C.VERRE));
+  assert.deepEqual(C.tidy({ libre: { 'p|Verre|35|75|': 2 }, meubles: [{ id: 'x', nom: 'x', parts: {}, plan: p }], projets: [] }).meubles[0].plan.faces, p.faces);
+  assert.equal(C.tidy({ libre: { 'p|Verre|35|75|': 2 }, meubles: [], projets: [] }).libre['p|Verre|35|75|'], 2); assert.ok(C.sorted(['p|Verre|35|35|', 'p|Noir|35|75|', 'a|Chiffon'])[1].includes('Verre'));
+});
