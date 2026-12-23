@@ -13,6 +13,12 @@ const Core = (() => {
   const C2 = c => (COLORS[c] || [])[1] === '#ffffff';   // couleur foncée ?
   const fr = n => String(n).replace('.', ',');
   const panelId = (col, a, b, v = '') => { const [x, y] = [+a, +b].sort((m, n) => m - n); return `p|${col}|${x}|${y}|${v}`; };
+  /* Tailles qui existent (cm). Panneaux : pas de petits formats entre 10, 15 et 17,5, ni de 75 × 75 ; 20 et 27,5 sont rares, à partir de 25 en face.
+     Portes : largeur × hauteur, jamais plus hautes que larges. */
+  const COTES = [10, 15, 17.5, 20, 25, 27.5, 35, 39.5, 50, 75], PORTES = { 35: [35], 39.5: [35], 50: [17.5, 25, 35, 39.5], 75: [17.5, 25, 35, 39.5] };
+  const panelOk = (x, y) => { const [a, b] = [+x, +y].sort((m, n) => m - n); return COTES.includes(a) && COTES.includes(b) && b >= 25 && a < 75 && !(b === 27.5 && a < 20); };
+  const doorOk = (w, h) => (PORTES[w] || []).includes(+h);
+  const sizes = v => { const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
   const parse = id => {
     const p = id.split('|');
     if (p[0] === 't') return { fam: 't', len: +p[1], v: p[2] || '' };
@@ -47,9 +53,10 @@ const Core = (() => {
     return e.filter(([k]) => !(pl.hide || []).includes(k));
   }
   function edges(pl) { const m = new Map(); for (const [c, r] of cells(pl)) for (const [k, l] of edgesOf(pl, c, r)) m.set(k, Math.round(l * 10)); return m; }
+  const faceDim = (pl, key) => { const [t, x, y] = key.split(':'); return t === 'h' ? [pl.D, pl.cols[x]] : t === 'v' ? [pl.D, pl.rows[y]] : [pl.rows[y], pl.cols[x]]; };   // façade : hauteur, largeur
+  const faceOk = (pl, key, v) => { const [a, b] = faceDim(pl, key); return /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : panelOk(a, b); };
   function faceId(pl, key) {
-    const [t, x, y] = key.split(':'), [col, v] = pl.faces[key].split('|');
-    const [a, b] = t === 'h' ? [pl.D, pl.cols[x]] : t === 'v' ? [pl.D, pl.rows[y]] : [pl.rows[y], pl.cols[x]];
+    const [col, v] = pl.faces[key].split('|'), [a, b] = faceDim(pl, key);
     return panelId(col, a, b, v);
   }
   const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); }
@@ -270,7 +277,7 @@ const Core = (() => {
       if (put([`v:0:${r}`, `v:${C1}:${r}`], ['', 'troué'])) { sides++; S1[r] = 1; }
       for (let x = 1; x < C1; x++) put([`v:${x}:${r}`], ['intérieur', '']);
       if (put(X.map(c => `b:${c}:${r}`), ['', 'troué'])) { backs++; B1[r] = 1; } }
-    for (let r = 0; r < n; r++) if (S1[r] && B1[r] && put(X.map(c => `f:${c}:${r}`), ['porte'])) doors += C1;
+    for (let r = 0; r < n; r++) if (S1[r] && B1[r] && cols.every(w => doorOk(w, rows[r])) && put(X.map(c => `f:${c}:${r}`), ['porte'])) doors += C1;
     return { plan: { cols: [...cols], rows: [...rows], D, off: {}, hide: [], faces }, sides: sides / n, backs: backs / n, doors, tints: used.size };
   }
   function shapes(have, { W: mW = 999, H: mH = 999, D: mD = 999 } = {}, most) {
@@ -336,6 +343,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { objet, drawObjet, kind, tidy, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

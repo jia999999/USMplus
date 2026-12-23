@@ -48,3 +48,11 @@ test('caissons à tiroirs reconnus par leur nom', () => {
   assert.deepEqual(C.objet('Inos C4 (5) noir'), { type: 'tiroirs', n: 5, col: 'Noir' }); assert.equal(C.objet('Inos C4 gris clair').col, 'Gris clair'); assert.equal(C.objet('Inos C4 (2) noir').n, 2); assert.equal(C.objet('Chiffon'), null);
   assert.ok(!/NaN|undefined/.test(C.drawObjet(C.objet('Inos C4 (5) noir'), { w: 150, h: 150 })));
 });
+test('tailles de panneaux et de portes', () => {
+  const p = C.sizes(), d = C.sizes('porte');
+  assert.equal(p.length, 41); assert.equal(new Set(p.map(x => x.split('|').sort().join())).size, 41);
+  for (const x of ['20|25', '20|75', '25|27.5', '27.5|75', '10|25', '50|75']) assert.ok(p.includes(x), x);
+  for (const x of ['75|75', '10|10', '15|17.5', '17.5|20', '20|20', '17.5|27.5']) assert.ok(!p.includes(x), x);
+  assert.deepEqual(d, ['17.5|50', '17.5|75', '25|50', '25|75', '35|35', '35|39.5', '35|50', '35|75', '39.5|50', '39.5|75']);
+  assert.ok(C.doorOk(75, 35)); assert.ok(!C.doorOk(35, 75)); assert.ok(!C.doorOk(35, 39.5));
+});
