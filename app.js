@@ -65,6 +65,8 @@ const pane = (id, k, txt = '', on) => { const p = C.parse(id), [bg, ink] = C.COL
 const thumb = (id, w = 74) => { const p = C.parse(id); return p.fam === 't' ? bar(p.len, w, 1, p.v) : p.fam === 'p' ? pane(id, w / 85) : p.fam === 's' && p.name !== 'boule' ? `<span class="ic">${ICON[p.name] || ''}</span>` : p.fam === 's' ? '<span class="ball"></span>' : ''; };
 const feet = parts => [parts['s|pied'] || 0, parts['s|pied-angle'] || 0];
 const drawing = (plan, w, h, o = {}) => { const d = C.draw(plan, { w, h, ...o }); return `<svg class="dr" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g transform="${d.pos(w, h)}">${d.svg}</g></svg>`; };
+// Écran large : deux colonnes (.g à gauche, .d à droite). Sur téléphone ces blocs n'existent pas pour l'affichage (display:contents).
+const LARGE = matchMedia('(min-width:900px) and (min-height:500px)'); LARGE.addEventListener('change', () => { if (!sheetOpen()) render(); });
 const HERO = '<img src="chrome-angle.webp?v=3" width="166" height="190" alt="">';
 
 /* ---------- Pièces ---------- */
@@ -79,16 +81,16 @@ function vPieces() {
   if (!hasData()) return b + `<div class="sec"><h2>Ton stock est vide</h2><p>Importe ton inventaire, ou ajoute tes pièces depuis « + Reçu ».</p><button class="btn dark big" data-a="import">Importer mon inventaire</button></div>`;
   if (U.sub === 'tubes') {
     const t = by('t');
-    b += `<button class="hero" data-a="piece" data-v="s|boule">${HERO}<span><b>${nb('s|boule')}</b>boules<br><small style="font-size:15px;font-weight:400">${f ? pl(C.total(S, 's|boule') - nb('s|boule'), 'montée') : 'dont ' + pl(S.libre['s|boule'] || 0, 'libre')}</small></span></button>
-    <div class="small">${[['connecteur', 'connec­teurs'], ['pied', 'pieds'], ['pied-angle', "pieds d'angle"], ['connecteur-boule', 'connec­teurs de boules'], ['support-penderie', 'supports penderie']].map(([k, n]) => `<button data-a="piece" data-v="s|${k}"><b>${nb('s|' + k)}</b>${n}</button>`).join('')}</div>
+    b += `<div class="duo pieces"><div class="g"><button class="hero" data-a="piece" data-v="s|boule">${HERO}<span><b>${nb('s|boule')}</b>boules<br><small style="font-size:15px;font-weight:400">${f ? pl(C.total(S, 's|boule') - nb('s|boule'), 'montée') : 'dont ' + pl(S.libre['s|boule'] || 0, 'libre')}</small></span></button>
+    <div class="small">${[['connecteur', 'connec­teurs'], ['pied', 'pieds'], ['pied-angle', "pieds d'angle"], ['connecteur-boule', 'connec­teurs de boules'], ['support-penderie', 'supports penderie']].map(([k, n]) => `<button data-a="piece" data-v="s|${k}"><b>${nb('s|' + k)}</b>${n}</button>`).join('')}</div></div><div class="d">
     <div class="sec row" style="margin-top:12px"><h2>Tubes à l'échelle, en mm</h2><b>${tot(t)} ${f ? 'libres' : 'au total'}</b></div>
-    ${t.map(i => { const p = C.parse(i), n = nb(i); return `<button class="tube" data-a="piece" data-v="${esc(i)}" aria-label="${esc(C.name(i))}, ${n}"><b>${p.len}</b><span>${bar(p.len, 205, n, p.v)}${p.v ? 'fendu' : ''}</span><strong${n ? '' : ' class="soft"'}>${n}</strong></button>`; }).join('')}`;
+    ${t.map(i => { const p = C.parse(i), n = nb(i); return `<button class="tube" data-a="piece" data-v="${esc(i)}" aria-label="${esc(C.name(i))}, ${n}"><b>${p.len}</b><span>${bar(p.len, LARGE.matches ? Math.min(460, innerWidth * .3) : 205, n, p.v)}${p.v ? 'fendu' : ''}</span><strong${n ? '' : ' class="soft"'}>${n}</strong></button>`; }).join('')}</div></div>`;
   } else if (U.sub === 'panneaux') {
     const p = by('p').filter(nb), cols = Object.keys(C.COLORS).filter(c => p.some(i => C.parse(i).col === c));
     if (!cols.includes(U.col)) U.col = '';
     const vis = p.filter(i => !U.col || C.parse(i).col === U.col), blk = (c, l) => l.length ? `<section class="coul"><div class="row" style="background:${C.COLORS[c][0]};color:${C.COLORS[c][1]}"><h2>${esc(c)}</h2></div>${['Panneaux', 'Plateaux', 'Portes'].map((t, n) => [t, l.filter(i => C.kind(C.parse(i).v) === n)]).filter(g => g[1].length).map(([t, g], _, all) => `${t !== 'Panneaux' || all.length > 1 ? `<h3>${t}</h3>` : ''}${bySide(g, i => C.parse(i).a).map(r => `<div class="pans">${r.map(i => { const q = C.parse(i); return `<button class="pan" data-a="piece" data-v="${esc(i)}">${pane(i, 1.85, nb(i))}<em>${fr(q.a)} × ${fr(q.b)} <i>${esc(q.v.replace(/^(porte|plateau) ?/, ''))}</i></em></button>`; }).join('')}</div>`).join('')}`).join('')}</section>` : '';
     b += `<div class="sw"><button class="chip${U.col ? '' : ' on'}" data-a="col" data-v="" aria-pressed="${!U.col}">Tout</button>${cols.map(c => dot(c, U.col === c, 'col')).join('')}</div>`
-      + `<small style="display:block;margin-top:14px">Dimensions en cm</small>` + cols.map(c => blk(c, vis.filter(i => C.parse(i).col === c))).join('');
+      + `<small style="display:block;margin-top:14px">Dimensions en cm</small><div class="couls">` + cols.map(c => blk(c, vis.filter(i => C.parse(i).col === c))).join('') + '</div>';
   } else b += `<div class="list" style="margin-top:14px">${by('a').map(i => `<button class="edit" style="border:0;border-bottom:1px solid var(--line);background:none;text-align:left;min-height:52px" data-a="piece" data-v="${esc(i)}"><span style="font-size:17px">${esc(C.name(i))}</span><strong style="font-size:22px">${nb(i)}</strong></button>`).join('')}</div>`;
   return b;
 }
@@ -116,11 +118,11 @@ function vMeubles() {
   const m = S.meubles.find(x => x.id === U.m) || S.meubles[0];
   let b = `<div class="row"><h1>Meubles</h1><b>${pl(S.meubles.length, 'monté')}</b></div>`;
   if (!m) return b + `<div class="sec"><p>Aucun meuble pour l'instant. Quand tu montes un projet, il arrive ici.</p></div>`;
-  b += m.plan ? drawing(m.plan, 350, 250, { feet: feet(m.parts) }) : `<div style="padding:30px 0 10px"><div class="ghost" style="width:100%;height:150px;font-size:16px"><span style="text-align:center">Je ne connais pas encore sa forme<br><button class="btn" style="margin-top:12px" data-a="shape" data-v="${m.id}">Dessiner ce meuble</button></span></div></div>`;
+  b += '<div class="duo meubles"><div class="g">' + (m.plan ? drawing(m.plan, 350, 250, { feet: feet(m.parts) }) : `<div style="padding:30px 0 10px"><div class="ghost" style="width:100%;height:150px;font-size:16px"><span style="text-align:center">Je ne connais pas encore sa forme<br><button class="btn" style="margin-top:12px" data-a="shape" data-v="${m.id}">Dessiner ce meuble</button></span></div></div>`);
   b += `<div class="row" style="margin-top:8px"><div><h2 style="font-size:26px;font-weight:800;overflow-wrap:anywhere">${esc(m.nom)}</h2><div class="soft">${m.plan ? dimTxt(m.plan) : pl(C.sum(m.parts), 'pièce')}</div></div><div class="row" style="gap:6px;flex:none"><button class="btn" data-a="medit" data-v="${m.id}">Modifier</button></div></div>
-  <div class="sec" style="margin-top:14px">${composition(m.parts)}</div><button class="btn big" style="margin-top:18px" data-a="demonter" data-v="${m.id}">Démonter</button>
-  <div class="scene"><h2>Tous à la même échelle</h2><div class="shelf">${S.meubles.map(x => { let art, w = 70; if (x.plan) { const d = C.draw(x.plan, { w: 9999, h: 9999, max: 1, pad: 4, feet: feet(x.parts) }); w = Math.ceil(d.gw); const h = Math.ceil(d.gh); art = `<svg width="${w}" height="${h}" aria-hidden="true"><g transform="${d.pos(w, h)}">${d.svg}</g></svg>`; } else art = '<div class="ghost">?</div>';
-    return `<button data-a="m" data-v="${x.id}" aria-pressed="${x.id === m.id}">${art}<span style="width:${Math.max(63, Math.min(w, 330))}px">${x.id === m.id ? `<u>${esc(x.nom)}</u>` : esc(x.nom)}</span></button>`; }).join('')}</div></div>`;
+  <div class="sec" style="margin-top:14px">${composition(m.parts)}</div><button class="btn big" style="margin-top:18px" data-a="demonter" data-v="${m.id}">Démonter</button></div><div class="d">
+  <div class="scene"><h2>Tous à la même échelle</h2><div class="shelf">${S.meubles.map(x => { let art, w = 70; if (x.plan) { const d = C.draw(x.plan, { w: 9999, h: 9999, max: LARGE.matches ? 1.25 : 1, pad: 4, feet: feet(x.parts) }); w = Math.ceil(d.gw); const h = Math.ceil(d.gh); art = `<svg width="${w}" height="${h}" aria-hidden="true"><g transform="${d.pos(w, h)}">${d.svg}</g></svg>`; } else art = '<div class="ghost">?</div>';
+    return `<button data-a="m" data-v="${x.id}" aria-pressed="${x.id === m.id}">${art}<span style="width:${Math.max(63, Math.min(w, 330))}px">${x.id === m.id ? `<u>${esc(x.nom)}</u>` : esc(x.nom)}</span></button>`; }).join('')}</div></div></div></div>`;
   return b;
 }
 // Liste de pièces modifiable (meuble ou projet)
@@ -141,9 +143,9 @@ function vProjets() {
   const rows = S.projets.map(p => { const st = C.projectState(S, p.id), n = C.sum(st.lack); return `<button class="item" data-a="p" data-v="${p.id}">${p.plan ? drawing(p.plan, 96, 70, { edge: .8, feet: feet(st.need) }) : '<div class="ghost" style="width:90px">?</div>'}<span><b>${esc(p.nom)}</b><span class="soft">${pl(C.sum(st.need), 'pièce')}</span></span><span style="font-weight:700;text-align:right" class="${n ? 'bad' : ''}">${n ? 'Manque ' + n : 'Complet'}</span></button>`; }).join('');
   const have = {}; for (const i in S.libre) have[i] = S.libre[i];
   const res = U.keep ? S.projets.reduce((a, p) => C.add(a, C.partsOf(p)), {}) : {}, id = C.ideas(have, { reserve: res }); U.ideas = id;
-  return `<div class="row"><h1>Projets</h1><button class="btn dark" data-a="new">+ Nouveau</button></div><div class="list" style="margin-top:12px">${rows || '<p>Aucun projet. Crée le premier avec « Nouveau ».</p>'}</div>${S.projets.length > 1 ? '<small style="display:block;margin-top:8px">Le stock est réservé dans cet ordre : le premier projet se sert d’abord.</small>' : ''}
+  return `<div class="row"><h1>Projets</h1><button class="btn dark" data-a="new">+ Nouveau</button></div><div class="duo projets"><div class="g"><div class="list" style="margin-top:12px">${rows || '<p>Aucun projet. Crée le premier avec « Nouveau ».</p>'}</div>${S.projets.length > 1 ? '<small style="display:block;margin-top:8px">Le stock est réservé dans cet ordre : le premier projet se sert d’abord.</small>' : ''}</div><div class="d">
   <div class="scene"><h2>Que monter avec mon stock ?</h2><label class="ck"><input type="checkbox" data-c="keep" ${U.keep ? 'checked' : ''}><span>Garder de côté les pièces de mes projets</span></label>
-  <div class="cards">${id.map((x, i) => `<button class="card" data-a="idea" data-v="${i}" style="background:var(--bg);border-color:var(--bg)">${drawing(x.plan, 140, 96, { lack: tubeLack(x.lack), edge: .9, feet: [4, 0] })}<b>${dimTxt(x.plan)}</b><span class="${x.miss ? 'bad' : ''}">${x.miss ? 'Il manque ' + Object.entries(x.lack).map(([k, n]) => n + ' × ' + C.name(k).toLowerCase()).join(', ') : 'Faisable maintenant'}</span></button>`).join('') || '<p style="grid-column:1/-1">Pas assez de pièces libres pour une forme simple.</p>'}</div></div>`;
+  <div class="cards">${id.map((x, i) => `<button class="card" data-a="idea" data-v="${i}" style="background:var(--bg);border-color:var(--bg)">${drawing(x.plan, 140, 96, { lack: tubeLack(x.lack), edge: .9, feet: [4, 0] })}<b>${dimTxt(x.plan)}</b><span class="${x.miss ? 'bad' : ''}">${x.miss ? 'Il manque ' + Object.entries(x.lack).map(([k, n]) => n + ' × ' + C.name(k).toLowerCase()).join(', ') : 'Faisable maintenant'}</span></button>`).join('') || '<p style="grid-column:1/-1">Pas assez de pièces libres pour une forme simple.</p>'}</div></div></div></div>`;
 }
 const tubeLack = l => { const o = {}; for (const i in l) { const p = C.parse(i); if (p.fam === 't' && !p.v) o[p.len] = l[i]; } return o; };
 function vProjet(p) {
@@ -151,15 +153,15 @@ function vProjet(p) {
   const pip = (i, ko) => { const q = C.parse(i); return q.fam === 't' ? `<span class="${ko ? 'ko' : ''}" style="height:${Math.round(q.len / 750 * 105)}px">${q.v ? slots(q.len, 1) : ''}</span>` : q.fam === 'p' ? `<span class="${ko ? 'ko' : ''}" style="width:${Math.round(q.b * .55)}px;height:${Math.round(q.a * .55)}px;background:${C.COLORS[q.col]?.[0]};box-shadow:${ko ? 'none' : 'inset 0 0 0 1px rgba(23,24,26,.2)'}"></span>` : i === 's|connecteur' && !ko ? '<span class="cn"></span>' : /^s.pied/.test(i) && !ko ? `<span class="pd${i === 's|pied' ? '' : ' angle'}"></span>` : `<span class="bl ${ko ? 'ko' : ''}"></span>`; };
   const cand = S.meubles.map(m => ({ m, g: miss0.map(i => [i, Math.min(m.parts[i] || 0, st.lack0[i])]).filter(x => x[1]) })).filter(x => x.g.length || (p.demonte || []).includes(x.m.id)).sort((a, b) => b.g.reduce((s, x) => s + x[1], 0) - a.g.reduce((s, x) => s + x[1], 0)).slice(0, 8);
   const ok = C.clean(C.sorted(Object.keys(st.need)).reduce((o, i) => (o[i] = st.need[i] - (st.lack[i] || 0), o), {})), k = S.projets.indexOf(p);
-  return `<button class="link" data-a="p" data-v="" style="margin-top:-12px">‹ Projets</button><h1>${esc(p.nom)}</h1>${p.plan ? `<div class="soft" style="margin-top:4px">${dimTxt(p.plan)}</div>${drawing(p.plan, 350, 240, { lack: tubeLack(st.lack), feet: feet(st.need) })}` : ''}
-  <div class="row wrap" style="margin-top:12px;gap:8px;justify-content:flex-start"><button class="btn" data-a="shape-p" data-v="${p.id}">${p.plan ? 'Modifier le dessin' : 'Dessiner'}</button><button class="btn" data-a="pedit" data-v="${p.id}">Modifier les pièces</button></div>
+  return `<div class="duo projet"><div class="g"><button class="link" data-a="p" data-v="" style="margin-top:-12px">‹ Projets</button><h1>${esc(p.nom)}</h1>${p.plan ? `<div class="soft" style="margin-top:4px">${dimTxt(p.plan)}</div>${drawing(p.plan, 350, 240, { lack: tubeLack(st.lack), feet: feet(st.need) })}` : ''}
+  <div class="row wrap" style="margin-top:12px;gap:8px;justify-content:flex-start"><button class="btn" data-a="shape-p" data-v="${p.id}">${p.plan ? 'Modifier le dessin' : 'Dessiner'}</button><button class="btn" data-a="pedit" data-v="${p.id}">Modifier les pièces</button></div></div><div class="d">
   <div class="sec"><h2 class="${n ? 'bad' : ''}" style="font-size:26px;font-weight:800">${!C.sum(st.need) ? 'Aucune pièce' : n ? `Il manque ${pl(n, 'pièce')}` : 'Tu peux le monter'}</h2>${st.before.length && n ? `<small>En réservant d'abord les pièces de ${esc(st.before.join(' et de '))}.</small>` : ''}</div>
   ${ids.map(i => { const need = st.need[i], ko = st.lack[i], big = need > 24; return `<div class="need"><div class="pips">${big ? pip(i, 1) : Array.from({ length: need }, (_, j) => pip(i, j >= need - ko)).join('')}</div><div>${esc(C.name(i))}<small class="bad">il en manque ${ko} sur ${need}</small></div></div>`; }).join('')}
   ${n ? `<button class="btn" style="margin-top:14px" data-a="buy" data-v="${p.id}">Copier la liste d'achats</button>` : ''}
   ${cand.length ? `<div class="sec"><h2>Et si je démonte…</h2><div class="cards">${cand.map(({ m, g }) => { const on = (p.demonte || []).includes(m.id); return `<button class="card${on ? ' on' : ''}" data-a="dem" data-v="${m.id}" aria-pressed="${on}"><b>${esc(m.nom)}</b>${g.map(([i, q]) => `${q} × ${esc(C.name(i).toLowerCase())}`).join('<br>')}</button>`; }).join('')}</div></div>` : ''}
   <button class="btn big dark" style="margin-top:22px" data-a="monter" data-v="${p.id}" ${n || !C.sum(st.need) ? 'disabled' : ''}>C'est monté</button>
   ${C.sum(ok) ? `<div class="sec"><h2>Déjà disponibles</h2><div style="margin-top:12px">${composition(ok)}</div></div>` : ''}
-  <div class="row" style="margin-top:22px">${k ? `<button class="link" data-a="up" data-v="${p.id}">Passer en priorité</button>` : '<span></span>'}<button class="link bad" data-a="pdel" data-v="${p.id}">Supprimer le projet</button></div>`;
+  <div class="row" style="margin-top:22px">${k ? `<button class="link" data-a="up" data-v="${p.id}">Passer en priorité</button>` : '<span></span>'}<button class="link bad" data-a="pdel" data-v="${p.id}">Supprimer le projet</button></div></div></div>`;
 }
 
 /* ---------- Dessiner par cases ---------- */
@@ -169,12 +171,12 @@ function vBuild() {
   const B = U.build, P = B.plan, [c, r] = B.cell, off = P.off[`${c}:${r}`], f = C.facesOf(c, r), need = C.calc(P), have = B.kind === 'm' ? null : S.libre, lack = have ? C.lacking(need, have) : {}, n = C.sum(lack);
   const lab = { bas: 'Dessous', haut: 'Dessus', fond: 'Fond', gauche: 'Gauche', droite: 'Droite', facade: 'Façade' };
   const rows = P.rows.map((_, i) => P.rows.length - 1 - i);
-  return `<div class="row"><button class="link" data-a="bcancel" style="margin-top:-12px">Annuler</button></div><h1>${B.kind === 'm' ? 'Forme du meuble' : 'Dessine ton meuble'}</h1>
+  return `<div class="duo dessin"><div class="g"><div class="row"><button class="link" data-a="bcancel" style="margin-top:-12px">Annuler</button></div><h1>${B.kind === 'm' ? 'Forme du meuble' : 'Dessine ton meuble'}</h1>
   <label class="f">Nom<input type="text" id="bname" maxlength="60" value="${esc(B.nom)}" placeholder="Ex. : Bibliothèque salon"></label>
   ${drawing(P, 350, 230, { lack: tubeLack(lack), feet: feet(need) })}
   <div class="soft" style="margin-top:6px">${dimTxt(P)} : ${pl(need['s|boule'] || 0, 'boule')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 't'))), 'tube')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 'p'))), 'panneau').replace('panneaus', 'panneaux')}</div>
   ${have ? `<b class="${n ? 'bad' : ''}">${n ? 'Il manque ' + pl(n, 'pièce') + ' en stock libre' : 'Tout est en stock libre'}</b>` : ''}
-  <div class="sec"><h2>Cases, vues de face (cm)</h2><small>Touche une case pour la choisir, encore une fois pour l’enlever, et + pour la remettre.</small><div class="grid" style="grid-template-columns:70px repeat(${P.cols.length},minmax(62px,1fr))">
+  </div><div class="d"><div class="sec"><h2>Cases, vues de face (cm)</h2><small>Touche une case pour la choisir, encore une fois pour l’enlever, et + pour la remettre.</small><div class="grid" style="grid-template-columns:70px repeat(${P.cols.length},minmax(62px,1fr))">
   ${rows.map(i => sel('rows', i, P.rows[i], 'Hauteur de l’étage ' + (i + 1)) + P.cols.map((_, j) => { const o = P.off[`${j}:${i}`], on = j === c && i === r; return `<button class="cell${o ? ' off' : ''}${on ? ' on' : ''}" data-a="cell" data-v="${j}:${i}" aria-pressed="${on}" aria-label="Colonne ${j + 1}, étage ${i + 1}${o ? ', vide : ajouter' : on ? ' : enlever' : ''}">${o ? '+' : on ? '×<small>Enlever</small>' : ''}</button>`; }).join('')).join('')}
   <span></span>${P.cols.map((w, j) => sel('cols', j, w, 'Largeur de la colonne ' + (j + 1))).join('')}</div>
   <div class="chips"><button class="chip" data-a="grow" data-v="rows" ${P.rows.length > 7 ? 'disabled' : ''}>+ Étage</button><button class="chip" data-a="grow" data-v="cols" ${P.cols.length > 5 ? 'disabled' : ''}>+ Colonne</button>${P.rows.length > 1 ? '<button class="chip" data-a="shrink" data-v="rows">− Étage</button>' : ''}${P.cols.length > 1 ? '<button class="chip" data-a="shrink" data-v="cols">− Colonne</button>' : ''}</div>
@@ -182,7 +184,7 @@ function vBuild() {
   <div class="sec"><div class="row"><h2>Case sélectionnée</h2><button class="btn" data-a="celloff">${off ? 'Ajouter' : 'Enlever'}</button></div>
   ${off ? '' : `<div class="sw">${Object.keys(C.COLORS).map(x => dot(x, B.col === x, 'bcol')).join('')}</div><p class="soft" style="margin:12px 0 0">Touche un côté pour poser un panneau ${esc(B.col.toLowerCase())}, puis encore pour changer de type : troué, intérieur, puis rien. La façade a aussi la porte.</p>
   <div class="three" style="margin-top:10px">${Object.entries(f).map(([k, key]) => { const v = P.faces[key], [bg, ink] = v ? C.COLORS[v.split('|')[0]] : ['none', 'inherit']; return `<button class="chip" data-a="face" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px">${lab[k]}${v && v.includes('|') ? '<br>' + esc(v.split('|')[1]) : ''}</button>`; }).join('')}</div>`}</div>
-  <button class="btn big dark" style="margin-top:24px" data-a="bsave">Enregistrer</button>`;
+  <button class="btn big dark" style="margin-top:24px" data-a="bsave">Enregistrer</button></div></div>`;
 }
 
 /* ---------- Choix d'une pièce et réception ---------- */
@@ -199,9 +201,9 @@ function picker() {
 const useful = id => S.projets.filter(p => C.projectState(S, p.id).lack[id]).map(p => p.nom);
 function vRecu() {
   const n = U.tray.reduce((a, r) => a + r.n, 0);
-  return `<h1>J'ai reçu</h1><div style="margin-top:16px">${picker()}</div><div class="row" style="margin-top:18px">${stepper('qty', U.qty)}<button class="btn" style="flex:1;min-height:52px;border-radius:26px;font-weight:700" data-a="tadd">Ajouter</button></div><small style="display:block;margin-top:8px">${esc(C.name(pickId()))}</small>
+  return `<h1>J'ai reçu</h1><div class="duo recu"><div class="g"><div style="margin-top:16px">${picker()}</div><div class="row" style="margin-top:18px">${stepper('qty', U.qty)}<button class="btn" style="flex:1;min-height:52px;border-radius:26px;font-weight:700" data-a="tadd">Ajouter</button></div><small style="display:block;margin-top:8px">${esc(C.name(pickId()))}</small></div><div class="d">
   <div class="tray"><h2>À ranger</h2>${U.tray.map((r, i) => { const u = useful(r.id); return `<div class="tr"><b>${r.n}</b>${thumb(r.id, 70)}<span><b style="font-weight:600">${esc(C.name(r.id))}</b>${u.length ? `<br><small>manque pour ${esc(u.join(', '))}</small>` : ''}</span><button class="icon" style="width:44px;height:44px" data-a="tdel" data-v="${i}" aria-label="Retirer ${esc(C.name(r.id))}">×</button></div>`; }).join('') || '<p class="soft">Choisis une pièce, sa quantité, puis « Ajouter ».</p>'}
-  <button class="btn big dark" style="margin-top:14px" data-a="ranger" ${n ? '' : 'disabled'}>${n ? `Ranger ${pl(n, 'pièce')} dans le stock` : 'Rien à ranger'}</button></div>`;
+  <button class="btn big dark" style="margin-top:14px" data-a="ranger" ${n ? '' : 'disabled'}>${n ? `Ranger ${pl(n, 'pièce')} dans le stock` : 'Rien à ranger'}</button></div></div></div>`;
 }
 
 /* ---------- Réglages ---------- */
