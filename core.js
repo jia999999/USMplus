@@ -117,24 +117,23 @@ const Core = (() => {
     const base = (key, shades, op = 1) => { if (!has[key]) return ''; const d = path(corners(key)); return `<path d="${d}" fill="${hexOf(key)}"/>` + tone(d, shades, op); };
     const corners = key => { const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), z = t === 'b' ? 1 : 0;
       return t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)] : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)]; };
+    // projette un dessin en centimètres (a × b) sur une tôle vue en perspective
+    const onto = (q, a, b) => { const m = [0, 1].map(c => (q[0][c] + q[1][c] + q[2][c] + q[3][c]) / 4), u = [0, 1].map(c => (q[1][c] - q[0][c] + q[2][c] - q[3][c]) / 2 / a), v = [0, 1].map(c => (q[3][c] - q[0][c] + q[2][c] - q[1][c]) / 2 / b);
+      return `matrix(${[u[0], u[1], v[0], v[1], m[0] - u[0] * a / 2 - v[0] * b / 2, m[1] - u[1] * a / 2 - v[1] * b / 2].map(x => Math.round(x * 1e4) / 1e4).join(' ')})`; };
     // tôle perforée : petits trous serrés en quinconce, bord plein tout autour. Dessinés en centimètres puis
     // projetés avec la tôle : ils s'aplatissent sur les côtés et le dessus, comme de vrais trous
     const holes = (q, a, b, col) => { const st = Math.ceil(Math.max(1.95, 2.7 / k) * 50) / 50, h = st / 2, nx = Math.max(1, Math.floor((a - 5.6) / st)), ny = Math.max(1, Math.floor((b - 5.6) / h / 2) * 2), x0 = (a - nx * st) / 2, y0 = (b - ny * h) / 2; let d = '';
       for (let i = 0; i <= ny; i++) { const o = i % 2 ? h : 0; d += `M${sh(x0 + o)} ${sh(y0 + i * h)}h${sh((nx - (i % 2)) * st + st * .1)}`; }
-      const m = [0, 1].map(c => (q[0][c] + q[1][c] + q[2][c] + q[3][c]) / 4), u = [0, 1].map(c => (q[1][c] - q[0][c] + q[2][c] - q[3][c]) / 2 / a), v = [0, 1].map(c => (q[3][c] - q[0][c] + q[2][c] - q[1][c]) / 2 / b), n = x => Math.round(x * 1e4) / 1e4;
-      return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#8d8a82'}" stroke-width="${sh(st * .46)}" stroke-linecap="round" stroke-dasharray="0 ${sh(st)}" transform="matrix(${[u[0], u[1], v[0], v[1], m[0] - u[0] * a / 2 - v[0] * b / 2, m[1] - u[1] * a / 2 - v[1] * b / 2].map(n).join(' ')})"/>`; };
-    // panneau intérieur : une ligne de trous le long des quatre bords
-    const rim = (q, a, b, col, dot) => { const [o, u, , v] = q, st = k > 1.6 ? 1.9 : 3.6, m = 1.9; let d = '';
-      const pt = (x, y) => { const s = x / a, t = y / b; d += `M${R(o[0] + (u[0] - o[0]) * s + (v[0] - o[0]) * t)} ${R(o[1] + (u[1] - o[1]) * s + (v[1] - o[1]) * t)}h.01`; };
-      const nx = Math.round((a - 2 * m) / st), ny = Math.round((b - 2 * m) / st);
-      for (let i = 0; i <= nx; i++) for (const y of [m, b - m]) pt(m + i * (a - 2 * m) / nx, y);
-      for (let i = 1; i < ny; i++) for (const x of [m, a - m]) pt(x, m + i * (b - 2 * m) / ny);
-      return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#6f6c65'}" stroke-width="${R(Math.max(.6, st * dot * k))}"/>`; };
+      return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#8d8a82'}" stroke-width="${sh(st * .46)}" stroke-linecap="round" stroke-dasharray="0 ${sh(st)}" transform="${onto(q, a, b)}"/>`; };
+    // panneau intérieur : une ligne de petits trous le long des quatre bords, bien à l'intérieur de la tôle
+    const rim = (q, a, b, col) => { const m = 3.6, A = a - 2 * m, B = b - 2 * m, st = Math.max(1.9, 2.6 / k), nx = Math.max(2, Math.round(A / st)), ny = Math.max(2, Math.round(B / st)), sx = sh(A / nx - .005), sy = sh(B / ny - .005), dash = (d, s) => `<path d="${d}" stroke-dasharray="0 ${s}"/>`;
+      return `<g stroke="${C2(col) ? '#dedcd6' : '#7d7a72'}" stroke-width="${sh(Math.min(st * .4, .8))}" stroke-linecap="round" transform="${onto(q, a, b)}">${dash([m, b - m].map(y => `M${m} ${sh(y)}h${sh(nx * sx + sx * .1)}`).join(''), sx)}${dash([m, a - m].map(x => `M${sh(x)} ${sh(m + sy)}v${sh((ny - 2) * sy + sy * .1)}`).join(''), sy)}</g>`; };
     const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const pts = corners(key);
+      const top = fold || t !== 'h' ? pts : pts.map(p => [p[0], p[1] - .32 * k]);   // les trous suivent la tôle surélevée
       const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0])   // surélevée de 3 mm vers l'extérieur
-        + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col)
-          : /^int/.test(v || '') ? rim(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .34 : .46) : '');
+        + (/trou/.test(v || '') ? holes(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col)
+          : /^int/.test(v || '') ? rim(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col) : '');
       if (t !== 'f' || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
       return q + `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
