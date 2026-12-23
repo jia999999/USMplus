@@ -22,9 +22,11 @@ const Core = (() => {
   const PLATEAUX = ['35|39.5', '35|50', '35|75', '39.5|50', '50|50', '50|75'];
   const TROUES = ['25|35', '25|50', '25|75', '35|35', '35|39.5', '35|50', '35|75', '50|50', '50|75'];
   const troueOk = (x, y) => TROUES.includes([+x, +y].sort((m, n) => m - n).join('|'));
-  // Panneaux « plante » : trous ronds de 20 cm pour les pots ; centres pour un panneau posé en largeur (grand côté, petit côté)
-  const PLANTES = { '35|35': [[17.5, 17.5]], '35|50': [[13.2, 17.5], [36.8, 17.5]], '35|75': [[14, 17.5], [37.5, 17.5], [61, 17.5]], '50|50': [[13.5, 14.5], [36.5, 14.5], [25, 35.5]], '50|75': [[13.5, 14.5], [29.5, 35.5], [45.5, 14.5], [61.5, 35.5]] };
-  const pots = (a, b) => { const l = PLANTES[[+a, +b].sort((m, n) => m - n).join('|')] || []; return +a < +b ? l.map(([x, y]) => [y, x]) : l; };
+  // Panneaux « plante » : trous ronds de 20 cm pour les pots, décentrés et décalés ; relevés sur photos (deux sources, à 5 mm près).
+  // Centres [depuis la gauche, depuis le haut] d'un panneau posé en largeur, vu du côté lisse
+  const PLANTES = { '35|35': [[13, 14]], '35|50': [[13.4, 13.8], [36.7, 21.6]], '35|75': [[13, 17.7], [37.8, 21.8], [61.5, 13.7]], '50|50': [[13.1, 13.1], [36.8, 19.5], [19.5, 37]], '50|75': [[13, 15.5], [40.3, 12.8], [62.2, 27.2], [28.8, 36.6]] };
+  // posé en hauteur : le même panneau tourné d'un quart de tour
+  const pots = (a, b) => { const l = PLANTES[[+a, +b].sort((m, n) => m - n).join('|')] || []; return +a < +b ? l.map(([x, y]) => [a - y, x]) : l; };
   const sizes = v => { if (/^plante/.test(v || '')) return Object.keys(PLANTES); if (/^plateau/.test(v || '')) return [...PLATEAUX]; if (/^trou/.test(v || '')) return [...TROUES]; const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
   const parse = id => {
     const p = id.split('|');
@@ -132,7 +134,7 @@ const Core = (() => {
       return o; };
     // panneau « plante » : les trous sont vraiment percés (on voit derrière), même en perspective.
     // La fin de la chaîne ferme l'attribut d et ajoute fill-rule
-    const cercles = (key, q) => { const t = key[0], [, x, y] = key.split(':'), a = t === 'v' ? pl.D : pl.cols[x], b = t === 'h' ? pl.D : pl.rows[y]; return pots(a, b).map(([cx, cy]) => 'M' + Array.from({ length: 32 }, (_, i) => { const s = (cx + 10 * Math.cos(i * Math.PI / 16)) / a, v = (cy + 10 * Math.sin(i * Math.PI / 16)) / b; return [0, 1].map(c => sh((q[0][c] * (1 - s) + q[1][c] * s) * (1 - v) + (q[3][c] * (1 - s) + q[2][c] * s) * v)).join(' '); }).join('L') + 'Z').join(''); };
+    const cercles = (key, q) => { const t = key[0], [, x, y] = key.split(':'), a = t === 'v' ? pl.D : pl.cols[x], b = t === 'h' ? pl.D : pl.rows[y]; return pots(a, b).map(([cx, cy]) => 'M' + Array.from({ length: 32 }, (_, i) => { const s = (cx + 10.2 * Math.cos(i * Math.PI / 16)) / a, v = 1 - (cy + 10.2 * Math.sin(i * Math.PI / 16)) / b; return [0, 1].map(c => sh((q[0][c] * (1 - s) + q[1][c] * s) * (1 - v) + (q[3][c] * (1 - s) + q[2][c] * s) * v)).join(' '); }).join('L') + 'Z').join(''); };
     const ronds = (key, q) => /\|plante$/.test(has[key] || '') ? cercles(key, q) + '" fill-rule="evenodd' : '';
     const base = (key, shades, op = 1) => { if (!has[key]) return ''; const c = corners(key), d = path(c) + ronds(key, c); return `<path d="${d}" fill="${hexOf(key)}"/>` + tone(d, shades, op); };
     const corners = key => { const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), z = t === 'b' ? 1 : 0;
