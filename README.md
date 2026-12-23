@@ -1,8 +1,8 @@
-# USMplus
+# USM+
 
 Mon inventaire de pièces et mes projets de meubles modulaires, sur téléphone.
 
-- **Pièces** : stock libre et total, dessiné à l'échelle
+- **Inventaire** : stock libre et total, dessiné à l'échelle
 - **Meubles** : ce qui est monté, avec la composition de chacun
 - **Projets** : dessin par cases, pièces manquantes, idées avec le stock disponible
 - **+ Reçu** : ajouter une livraison au stock
@@ -16,7 +16,7 @@ Le site est publié avec GitHub Pages par `.github/workflows/pages.yml` à chaqu
 3. Dans le Worker, *Paramètres → Variables et secrets* : secret `MOT_DE_PASSE`, quatre ou cinq mots.
 4. Dans l'app, *Réglages → Sauvegarde en ligne* : saisir le mot de passe.
 
-Les 100 dernières versions sont conservées dans la base.
+La base garde les 100 dernières versions, plus la dernière de chaque jour pendant 3 mois (Réglages → Revenir en arrière). Dix mots de passe faux bloquent l'adresse pendant 15 minutes.
 
 ## Tests
 
