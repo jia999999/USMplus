@@ -68,3 +68,9 @@ test('la liste suit le dessin en gardant les ajustements', () => {
   q.faces = {}; assert.deepEqual(C.suivre(parts, p, q), { [k('')]: -2, [k('troué')]: -1 });
   const g = { ...p, rows: [35, 35] }, d = C.suivre(parts, p, g); assert.deepEqual(C.clean(C.add(C.calc(p), d)), C.calc(g));
 });
+test('boules enlevées à la main', () => {
+  const p = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: {} }, a = C.calc(p);
+  const b = C.calc({ ...p, hide: ['s:0:1:0'] }); assert.equal(b['s|boule'], a['s|boule'] - 1); assert.equal(b['s|pied'], a['s|pied']); assert.equal(b['t|750|'], a['t|750|']);
+  assert.equal(C.calc({ ...p, hide: ['s:0:0:0'] })['s|pied'], a['s|pied'] - 1);
+  assert.deepEqual(C.tidy({ libre: {}, meubles: [{ id: 'x', nom: 'x', parts: {}, plan: { ...p, hide: ['s:0:1:0'] } }], projets: [] }).meubles[0].plan.hide, ['s:0:1:0']);
+});

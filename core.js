@@ -46,7 +46,7 @@ const Core = (() => {
       : p.fam === 'p' ? 2000 + Object.keys(COLORS).indexOf(p.col) * 1e5 + kind(p.v) * 3e4 + p.a * 200 + p.b + (p.v ? .5 : 0) : 9e6; };
   const sorted = ids => [...ids].sort((a, b) => order(a) - order(b) || a.localeCompare(b, 'fr'));
 
-  /* Plan : { cols:[largeurs], rows:[hauteurs, du bas vers le haut], D: profondeur, off:{'c:r':1}, faces:{clé:'Couleur|variante'}, hide:[tubes absents] }
+  /* Plan : { cols:[largeurs], rows:[hauteurs, du bas vers le haut], D: profondeur, off:{'c:r':1}, faces:{clé:'Couleur|variante'}, hide:[tubes absents, et boules absentes « s:x:niveau:z »] }
      Faces : h:c:niveau (horizontale), v:x:r (côté), b:c:r (fond), f:c:r (façade). Dimensions en cm. */
   const cells = pl => { const o = []; pl.cols.forEach((_, c) => (pl.rows.length ? pl.rows : [0]).forEach((_, r) => { if (!(pl.off || {})[`${c}:${r}`]) o.push([c, r]); })); return o; };
   const facesOf = (c, r) => ({ bas: `h:${c}:${r}`, haut: `h:${c}:${r + 1}`, gauche: `v:${c}:${r}`, droite: `v:${c + 1}:${r}`, fond: `b:${c}:${r}`, facade: `f:${c}:${r}` });
@@ -66,7 +66,8 @@ const Core = (() => {
   const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); }
     return Object.keys(pl.faces).filter(k => pl.faces[k] && ok.has(k)); };
   // boules tenues par au moins un tube : une boule sans tube disparaît avec lui
-  const joints = pl => { const n = new Set(); for (const k of edges(pl).keys()) { const [t, a, b, z] = k.split(':'); if (t === 'w') n.add(`${a}:${b}:${z}`).add(`${+a + 1}:${b}:${z}`); else if (t === 'd') n.add(`${a}:${b}:0`).add(`${a}:${b}:1`); else n.add(`${a}:${b}:${z}`).add(`${a}:${+b + 1}:${z}`); } return n; };
+  const noeuds = pl => { const n = new Set(); for (const k of edges(pl).keys()) { const [t, a, b, z] = k.split(':'); if (t === 'w') n.add(`${a}:${b}:${z}`).add(`${+a + 1}:${b}:${z}`); else if (t === 'd') n.add(`${a}:${b}:0`).add(`${a}:${b}:1`); else n.add(`${a}:${b}:${z}`).add(`${a}:${+b + 1}:${z}`); } return n; };
+  const joints = pl => { const n = noeuds(pl); for (const k of pl.hide || []) if (k[0] === 's') n.delete(k.slice(2)); return n; };
   function calc(pl) {
     const o = {}, inc = (k, n = 1) => { if (n) o[k] = (o[k] || 0) + n; };
     const nodes = joints(pl), low = [...nodes].filter(n => n.split(':')[1] === '0');
@@ -105,7 +106,7 @@ const Core = (() => {
       // un tube de profondeur arrive devant la boule du fond, et s'arrête sur elle
       const l = Math.hypot(x, y) - (d ? BW * .42 : 0);
       return `<rect${pick ? ` data-e="${key}"` : ''} y="${sh(-t / 2)}" width="${R(l)}" height="${sh(t)}"${d ? ` rx="${sh(t * .16)}"` : ''} fill="url(#u-${bad.has(key) ? 'manque' : 'tube'})" transform="translate(${R(p[0])} ${R(p[1])})rotate(${sh(Math.atan2(y, x) * 180 / Math.PI)})"/>`; };
-    const ball = (x, l, z) => { if (!held.has(`${x}:${l}:${z}`)) return ''; const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<image href="chrome-schema${z ? '' : '-face'}.webp" x="${sh(p[0] - r)}" y="${sh(p[1] - r)}" width="${sh(2 * r)}" height="${sh(2 * r)}"/>`; };
+    const ball = (x, l, z) => { if (!held.has(`${x}:${l}:${z}`)) return ''; const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<image${pick ? ` data-e="s:${x}:${l}:${z}"` : ''} href="chrome-schema${z ? '' : '-face'}.webp" x="${sh(p[0] - r)}" y="${sh(p[1] - r)}" width="${sh(2 * r)}" height="${sh(2 * r)}"/>`; };
     const path = pts => 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z';
     const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]), n = d / Math.max(.2, Math.abs(u[0] * v[1] - u[1] * v[0])); return [a[0] + (u[0] + v[0]) * n, a[1] + (u[1] + v[1]) * n]; });
     const hexOf = key => (COLORS[has[key].split('|')[0]] || ['#ccc'])[0], tone = (d, shades, op) => shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('');
@@ -186,6 +187,7 @@ const Core = (() => {
     if (low.length) { const xs = low.map(q => q[0]), a = Math.min(...xs), b = Math.max(...xs), d = path([P(a, 0, 0), P(b, 0, 0), P(b, 0, 1), P(a, 0, 1)].map(p => [p[0], p[1] + foot + .6 * k]));
       s = `<path d="${d}" fill="${INK}" fill-opacity=".15"/>` + Array.from({ length: 11 }, (_, i) => `<path d="${d}" stroke="${INK}" stroke-opacity="${(.034 - i * .0022).toFixed(3)}" stroke-width="${R((1 + i) * .95 * k)}"/>`).join('') + s; }
     // en mode dessin, l'emplacement des tubes enlevés reste visible pour pouvoir les remettre
+    if (pick) for (const n of noeuds(pl)) if (!held.has(n)) { const [x, l, z] = n.split(':'), p = P(x, l, z), r = Math.max(BW * (+z ? 1 - q0 : 1), 3); s += `<circle data-e="s:${n}" cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r)}" fill="#fff" fill-opacity=".75" stroke="#1f4e86" stroke-width="${sh(Math.max(1.2, TW * .22))}" stroke-dasharray="${sh(r * .5)} ${sh(r * .4)}"/>`; }
     if (pick && (pl.hide || []).length) for (const key of edges({ ...pl, hide: [] }).keys()) if (pl.hide.includes(key)) { const [p, q] = ends(key), d = `M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`;
       s += `<path d="${d}" stroke="#fff" stroke-opacity=".7" stroke-width="${sh(TW * .55 + 1.4)}"/><path data-e="${key}" d="${d}" stroke="#1f4e86" stroke-width="${sh(Math.max(1.6, TW * .4))}" stroke-dasharray="${sh(TW * .9 + 1)} ${sh(TW * .8 + 1.5)}"/>`; }
     const gw = W * k + ox, gh = -Y.at(-1) + oy + foot;
@@ -443,6 +445,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

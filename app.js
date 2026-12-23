@@ -232,7 +232,7 @@ function vBuild() {
   return `<div class="duo dessin"><div class="g"><div class="row"><button class="link" data-a="bcancel" style="margin-top:-12px">Annuler</button></div><h1>${B.kind === 'm' ? 'Forme du meuble' : 'Dessine ton meuble'}</h1>
   <label class="f">Nom<input type="text" id="bname" maxlength="60" value="${esc(B.nom)}" placeholder="Ex. : Bibliothèque salon"></label>
   <div data-tubes style="cursor:pointer">${drawing(P, 350, 230, { lack: tubeLack(lack), feet: feet(need), pick: true })}</div>
-  <small style="display:block;margin-top:8px">Touche un tube du dessin pour l’enlever. Touche le pointillé pour le remettre.${B.kind === 'm' ? (suit(S.meubles.find(x => x.id === B.id)) ? ' La liste de pièces suivra le dessin.' : ' Ce dessin ne change pas la liste de pièces du meuble.') : ''}</small>
+  <small style="display:block;margin-top:8px">Touche un tube ou une boule du dessin pour l’enlever. Touche le pointillé pour le remettre.${B.kind === 'm' ? (suit(S.meubles.find(x => x.id === B.id)) ? ' La liste de pièces suivra le dessin.' : ' Ce dessin ne change pas la liste de pièces du meuble.') : ''}</small>
   <div class="soft" style="margin-top:6px">${dimTxt(P)} : ${pl(need['s|boule'] || 0, 'boule')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 't'))), 'tube')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 'p'))), 'panneau').replace('panneaus', 'panneaux')}</div>
   ${have ? `<b class="${n ? 'bad' : ''}">${n ? 'Il manque ' + pl(n, 'pièce') + ' en stock libre' : 'Tout est en stock libre'}</b>` : ''}
   </div><div class="d"><div class="sec"><h2>Cases, vues de face (cm)</h2><small>Touche une case pour la choisir, encore une fois pour l’enlever, et + pour la remettre.</small><div class="grid" style="grid-template-columns:70px repeat(${P.cols.length},minmax(62px,1fr))">
@@ -290,6 +290,7 @@ const bump = (el, d) => { const s = steps[el.dataset.k](el.dataset.v); s.set(Mat
 const holdName = () => { const n = $('#edname'); if (n && U.ed) { U.ed.nom = n.value; const c = $('#edstock'); if (c) U.ed.stock = c.checked; } const b = $('#bname'); if (b && U.build) U.build.nom = b.value; };
 // Les meubles de l'inventaire de départ (m1 à m15) gardent leur liste ; ceux montés depuis l'app suivent leur dessin
 const suit = m => m && m.plan && !/^m\d{1,2}$/.test(m.id);
+const sol = P => (P.hide || []).filter(k => /^s:\d+:0:/.test(k)).sort().join();   // boules du bas enlevées : leurs pieds partent aussi
 const noSize = (P, k) => { const [a, b] = C.faceDim(P, k).sort((x, y) => x - y); return `Le panneau ${fr(a)} × ${fr(b)} n’existe pas.`; };
 // après un changement de dimension : les panneaux qui n'existent pas partent, les portes et les troués impossibles deviennent des panneaux normaux
 function trim(P) { let n = 0, d = 0; for (const k of C.usedFaces(P)) { const [c, v] = P.faces[k].split('|'); if (C.faceOk(P, k, v)) continue; if (C.faceOk(P, k)) { P.faces[k] = c; d++; } else { delete P.faces[k]; n++; } }
@@ -332,8 +333,8 @@ const A = {
   up: v => change('Ordre des projets changé', () => { const i = S.projets.findIndex(x => x.id === v); S.projets.unshift(...S.projets.splice(i, 1)); }),
   pdel: v => { const p = S.projets.find(x => x.id === v); U.p = null; change(`Projet ${p.nom} supprimé`, () => S.projets = S.projets.filter(x => x !== p)); scrollTo(0, 0); },
   bcancel: () => { const k = U.build.kind; U.build = null; if (k === 'm') U.tab = 'meubles'; render(1); }, leave: () => { U.build = null; close(); U.tab = U.next; render(1); },
-  bsave: v => { holdName(); const B = U.build, nom = B.nom.trim() || 'Sans nom', plan = B.plan, all = C.edges({ ...plan, hide: [] }); plan.hide = plan.hide.filter(k => all.has(k)); plan.faces = Object.fromEntries(C.usedFaces(plan).map(k => [k, plan.faces[k]]));
-    const m0 = B.kind === 'm' && S.meubles.find(x => x.id === B.id), was0 = JSON.parse(B.was), diff = suit(m0) ? C.suivre(m0.parts, was0, plan, JSON.stringify({ ...was0, hide: 0 }) !== JSON.stringify({ ...plan, hide: 0 })) : {}, ids = C.sorted(Object.keys(diff));
+  bsave: v => { holdName(); const B = U.build, nom = B.nom.trim() || 'Sans nom', plan = B.plan, all = C.edges({ ...plan, hide: [] }), nds = C.noeuds(plan); plan.hide = plan.hide.filter(k => k[0] === 's' ? nds.has(k.slice(2)) : all.has(k)); plan.faces = Object.fromEntries(C.usedFaces(plan).map(k => [k, plan.faces[k]]));
+    const m0 = B.kind === 'm' && S.meubles.find(x => x.id === B.id), was0 = JSON.parse(B.was), diff = suit(m0) ? C.suivre(m0.parts, was0, plan, JSON.stringify({ ...was0, hide: 0 }) !== JSON.stringify({ ...plan, hide: 0 }) || sol(was0) !== sol(plan)) : {}, ids = C.sorted(Object.keys(diff));
     if (ids.length && v !== 'ok') return sheet(`<h2>La liste de pièces suit le dessin</h2><div class="sec">${ids.map(i => `<div class="edit"><span class="row" style="justify-content:flex-start"><span style="width:62px;flex:none">${thumb(i, 56)}</span><span>${esc(C.name(i))}</span></span><b style="font-size:20px;white-space:nowrap">${diff[i] > 0 ? '+' : '−'} ${Math.abs(diff[i])}</b></div>`).join('')}</div>
       <label class="ck" style="margin-top:8px"><input type="checkbox" id="sustock" checked><span>Prendre ces pièces dans le stock, ou les y remettre</span></label><button class="btn big dark" style="margin-top:12px" data-a="bsave" data-v="ok">Enregistrer</button>`);
     const stock = ids.length && $('#sustock')?.checked;
@@ -345,7 +346,7 @@ const A = {
     else if (B.kind === 'p') change(`${nom} redessiné`, () => { const p = S.projets.find(x => x.id === B.id), touched = JSON.stringify(plan) !== B.was; p.nom = nom; p.plan = plan;
       // seuls des tubes ont changé : on corrige la liste au lieu de la recalculer entièrement
       const was = JSON.parse(B.was), same = JSON.stringify({ ...was, hide: 0 }) === JSON.stringify({ ...plan, hide: 0 });
-      if (touched && p.fixe && same) { const a = C.calc(was), b = C.calc(plan); for (const i of new Set([...Object.keys(a), ...Object.keys(b)])) if (i !== 's|pied') p.fixe[i] = Math.max(0, (p.fixe[i] || 0) + (b[i] || 0) - (a[i] || 0)); p.fixe = C.clean(p.fixe); }
+      if (touched && p.fixe && same) { const a = C.calc(was), b = C.calc(plan); for (const i of new Set([...Object.keys(a), ...Object.keys(b)])) if (i !== 's|pied' || sol(was) !== sol(plan)) p.fixe[i] = Math.max(0, (p.fixe[i] || 0) + (b[i] || 0) - (a[i] || 0)); p.fixe = C.clean(p.fixe); }
       else if (touched) delete p.fixe; });
     else { const id = uid('p'); U.p = id; change(`Projet ${nom} créé`, () => S.projets.push({ id, nom, plan, demonte: [] })); } scrollTo(0, 0); },
   // un appui sélectionne la case, un second l'enlève ; un appui sur une case vide la remet
@@ -373,9 +374,12 @@ const A = {
   logout: () => { srv = null; try { localStorage.removeItem(CFG); } catch {} sSettings(); }, syncnow: () => { delete srv.bad; return sync(); },
   'keep-here': () => { L.rev = U.conf.rev; U.conf = null; keep(CFG, srv); L.dirty = true; close(); save(); }, 'keep-there': () => { const r = U.conf; U.conf = null; keep(CFG, srv); close(); take(r); render(); },
 };
-// Tube visible le plus proche du doigt, dans un rayon de 16 px
+function tapBoule(k) { const P = U.build.plan, off = P.hide.includes(k); holdName(); P.hide = off ? P.hide.filter(h => h !== k) : [...P.hide, k]; render(); toast(`Boule ${off ? 'remise' : 'enlevée'}`, 0, 1800); }
+// Tube ou boule visible le plus proche du doigt, dans un rayon de 16 px ; une boule est petite, elle passe d'abord si on la touche presque
 function tapTube(x, y) {
-  for (let r = 0; r <= 16; r += 2) for (let i = 0, n = r ? 16 : 1; i < n; i++) { const t = document.elementFromPoint(x + r * Math.cos(i / n * 6.2832), y + r * Math.sin(i / n * 6.2832))?.closest('[data-e]'); if (!t) continue;
+  let best = null, bd = 1e9; for (const b of document.querySelectorAll('[data-tubes] [data-e^="s:"]')) { const r = b.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2, d = Math.hypot(cx - x, cy - y); if (d < bd && d <= Math.min(10, r.width) && document.elementFromPoint(cx, cy)?.closest('[data-e]')?.dataset.e === b.dataset.e) { best = b.dataset.e; bd = d; } }
+  if (best) return tapBoule(best);
+  for (let r = 0; r <= 16; r += 2) for (let i = 0, n = r ? 16 : 1; i < n; i++) { const t = document.elementFromPoint(x + r * Math.cos(i / n * 6.2832), y + r * Math.sin(i / n * 6.2832))?.closest('[data-e]'); if (!t) continue; if (t.dataset.e[0] === 's') return tapBoule(t.dataset.e);
     const P = U.build.plan, k = t.dataset.e, off = P.hide.includes(k), len = C.edges({ ...P, hide: [] }).get(k);
     if (!off && C.edges(P).size < 2) return; holdName(); P.hide = off ? P.hide.filter(h => h !== k) : [...P.hide, k]; render(); return toast(`Tube ${len} mm ${off ? 'remis' : 'enlevé'}`, 0, 1800); } }
 const repick = () => U.picking && sheetOpen() ? A.edadd(U.picking) : render();
