@@ -4,12 +4,13 @@ const Core = (() => {
   // ordre d'affichage : arc-en-ciel, puis teintes naturelles, puis du blanc au noir
   const COLORS = {
     Rouge: ['#a3171c', '#ffffff'], Orange: ['#e2540c', '#ffffff'], Jaune: ['#f0b323', '#17181a'], Olive: ['#6f6a3a', '#ffffff'],
-    Vert: ['#2c6b47', '#ffffff'], Tiffany: ['#7fd3cb', '#17181a'], Bleu: ['#1c5796', '#ffffff'], 'Bleu acier': ['#22344a', '#ffffff'],
+    Vert: ['#2c6b47', '#ffffff'], Tiffany: ['#7fd3cb', '#17181a'], Bleu: ['#1d5dad', '#ffffff'], 'Bleu acier': ['#22344a', '#ffffff'],
     Rose: ['#eba6b9', '#17181a'], Marron: ['#54331f', '#ffffff'], Beige: ['#d9c39a', '#17181a'], Blanc: ['#fbfbf8', '#17181a'],
     'Gris clair': ['#b9bcbb', '#17181a'], 'Gris foncé': ['#6c7073', '#ffffff'], Anthracite: ['#383d41', '#ffffff'], Noir: ['#1b1c1e', '#ffffff'],
   };
   const TUBES = [750, 660, 500, 395, 350, 275, 250, 200, 175, 150, 125, 100];
   const SMALL = { boule: 'Boule', connecteur: 'Connecteur', pied: 'Pied', 'pied-angle': "Pied d'angle", 'connecteur-boule': 'Connecteur de boules', 'support-penderie': 'Support de penderie' };
+  const C2 = c => (COLORS[c] || [])[1] === '#ffffff';   // couleur foncée ?
   const fr = n => String(n).replace('.', ',');
   const panelId = (col, a, b, v = '') => { const [x, y] = [+a, +b].sort((m, n) => m - n); return `p|${col}|${x}|${y}|${v}`; };
   const parse = id => {
@@ -83,10 +84,17 @@ const Core = (() => {
         : `<path d="${d}" stroke="#222426" stroke-width="${R(6.2 * s)}"/><path d="${d}" stroke="#9a9ea1" stroke-width="${R(4.5 * s)}"/>${s > .7 ? `<path d="${d}" stroke="#3a3d40" stroke-width="${R(1.5 * s)}" transform="translate(${R(.7 * s)} ${R(.7 * s)})"/>` : ''}<path d="${d}" stroke="#fff" stroke-width="${R(1.6 * s)}" transform="translate(${R(-.7 * s)} ${R(-.7 * s)})"/>`; };
     const quad = (pts, col, dark) => { const d = 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z', hex = (COLORS[col] || ['#ccc'])[0];
       return `<path d="${d}" fill="${hex}" stroke="none"/>` + (dark ? `<path d="${d}" fill="#17181a" fill-opacity="${dark}" stroke="none"/>` : ''); };
+    // tôle perforée : points en quinconce, espacés en centimètres
+    const holes = (q, a, b, col, dot) => { const [o, u, , v] = q, st = k > 1.6 ? 3.2 : 6, m = 2.2, dark = C2(col); let d = '';
+      for (let i = 0, y = m; y <= b - m; y += st / 2, i++) for (let x = m + (i % 2) * st / 2; x <= a - m; x += st) { const s = x / a, t = y / b;
+        d += `M${R(o[0] + (u[0] - o[0]) * s + (v[0] - o[0]) * t)} ${R(o[1] + (u[1] - o[1]) * s + (v[1] - o[1]) * t)}h.01`; }
+      return `<path d="${d}" stroke="${dark ? '#dedcd6' : '#8f8c84'}" stroke-width="${R(Math.max(.7, st * dot * k))}"/>`; };
     const face = key => { if (!pl.faces[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = pl.faces[key].split('|');
-      if (t === 'h') return quad([P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)], col, .04);
-      if (t === 'v') return quad([P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)], col, .16);
-      const z = t === 'b' ? 1 : 0, q = quad([P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)], col, z ? .1 : 0);
+      const z = t === 'b' ? 1 : 0, pts = t === 'h' ? [P(x, y, 0), P(x + 1, y, 0), P(x + 1, y, 1), P(x, y, 1)] : t === 'v' ? [P(x, y, 0), P(x, y, 1), P(x, y + 1, 1), P(x, y + 1, 0)]
+        : [P(x, y, z), P(x + 1, y, z), P(x + 1, y + 1, z), P(x, y + 1, z)];
+      const q = quad(pts, col, t === 'h' ? .04 : t === 'v' ? .16 : z ? .1 : 0)
+        + (/trou/.test(v || '') ? holes(pts, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, t === 'h' || t === 'v' ? .27 : .42) : '');
+      if (t === 'h' || t === 'v') return q;
       if (z || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0); return q + `<circle cx="${R((m[0] + n[0]) / 2)}" cy="${R(m[1] + Math.min(7 * k, 16))}" r="${R(Math.min(2.2 * k, 5))}" fill="#6d7174" stroke="#fff" stroke-width=".8"/>`; };
     let s = '';
