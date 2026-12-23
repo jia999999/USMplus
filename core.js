@@ -99,8 +99,8 @@ const Core = (() => {
     const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]), n = d / Math.max(.2, Math.abs(u[0] * v[1] - u[1] * v[0])); return [a[0] + (u[0] + v[0]) * n, a[1] + (u[1] + v[1]) * n]; });
     const hexOf = key => (COLORS[has[key].split('|')[0]] || ['#ccc'])[0], tone = (d, shades, op) => shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('');
     // tôle vue du côté creux (parois intérieures) : elle est derrière les tubes, et on voit le pli
-    const back = (pts, hex, shades, op) => { const ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`, d = path(pts);
-      return `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op) + (k > .9 ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : ''); };
+    const back = (pts, hex, shades, op, _, __, bare) => { const ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`, d = path(pts);
+      return `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op) + (k > .9 && !bare ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : ''); };
     // tôle vue du côté lisse : posée devant les tubes, encoche autour des boules de devant ; ses coins cachent une partie des boules du fond
     const front = (pts, hex, shades, op, hid, [m, sx, sy]) => { const q = inset(pts, TW * m).map(p => [p[0] + sx * k, p[1] + sy * k]), N = BW * .96, cw = (q[1][0] - q[0][0]) * (q[2][1] - q[1][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[1][0]) > 0;
       const go = (a, b, o) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, x = (b[0] - a[0]) / l, y = (b[1] - a[1]) / l, ex = a[0] - o[0], ey = a[1] - o[1], h = ex * x + ey * y, s = Math.min(l * .45, -h + Math.sqrt(Math.max(0, h * h - ex * ex - ey * ey + N * N))); return [a[0] + x * s, a[1] + y * s]; }, turn = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, s = Math.min(l * .3, TW * .45); return [a[0] + (b[0] - a[0]) / l * s, a[1] + (b[1] - a[1]) / l * s]; };
@@ -125,15 +125,20 @@ const Core = (() => {
     const holes = (q, a, b, col) => { const st = Math.ceil(Math.max(1.95, 2.7 / k) * 50) / 50, h = st / 2, nx = Math.max(1, Math.floor((a - 5.6) / st)), ny = Math.max(1, Math.floor((b - 5.6) / h / 2) * 2), x0 = (a - nx * st) / 2, y0 = (b - ny * h) / 2; let d = '';
       for (let i = 0; i <= ny; i++) { const o = i % 2 ? h : 0; d += `M${sh(x0 + o)} ${sh(y0 + i * h)}h${sh((nx - (i % 2)) * st + st * .1)}`; }
       return `<path d="${d}" stroke="${C2(col) ? '#dedcd6' : '#8d8a82'}" stroke-width="${sh(st * .46)}" stroke-linecap="round" stroke-dasharray="0 ${sh(st)}" transform="${onto(q, a, b)}"/>`; };
-    // panneau intérieur : une ligne de petits trous le long des quatre bords, bien à l'intérieur de la tôle
-    const rim = (q, a, b, col) => { const m = 3.6, A = a - 2 * m, B = b - 2 * m, st = Math.max(1.9, 2.6 / k), nx = Math.max(2, Math.round(A / st)), ny = Math.max(2, Math.round(B / st)), sx = sh(A / nx - .005), sy = sh(B / ny - .005), dash = (d, s) => `<path d="${d}" stroke-dasharray="0 ${s}"/>`;
-      return `<g stroke="${C2(col) ? '#dedcd6' : '#7d7a72'}" stroke-width="${sh(Math.min(st * .4, .8))}" stroke-linecap="round" transform="${onto(q, a, b)}">${dash([m, b - m].map(y => `M${m} ${sh(y)}h${sh(nx * sx + sx * .1)}`).join(''), sx)}${dash([m, a - m].map(x => `M${sh(x)} ${sh(m + sy)}v${sh((ny - 2) * sy + sy * .1)}`).join(''), sy)}</g>`; };
+    // panneau intérieur, d'après photo : trous de 4 mm tous les centimètres, le long des tubes, qui s'arrêtent avant les coins.
+    // see : vu de l'intérieur, la lumière passe au travers sur les côtés
+    const rim = (q, a, b, col, see) => { const at = (x, y) => { const s = x / a, t = y / b; return [0, 1].map(c => (q[0][c] * (1 - s) + q[1][c] * s) * (1 - t) + (q[3][c] * (1 - s) + q[2][c] * s) * t); };
+      const u = [0, 1].map(c => (q[1][c] - q[0][c] + q[2][c] - q[3][c]) / 2 / a), v = [0, 1].map(c => (q[3][c] - q[0][c] + q[2][c] - q[1][c]) / 2 / b), area = Math.abs(u[0] * v[1] - u[1] * v[0]);
+      // même écart au tube à l'écran sur toutes les faces, même très inclinées
+      const mx = Math.min(a * .16, Math.max(1.6, 1.62 * k * Math.hypot(...v) / area)), my = Math.min(b * .16, Math.max(1.6, 1.62 * k * Math.hypot(...u) / area)), dark = /Noir|Anthracite|Bleu acier/.test(col);
+      const row = (x0, y0, x1, y1) => { const p = at(x0, y0), e = at(x1, y1), l = Math.hypot(e[0] - p[0], e[1] - p[1]), cm = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(Math.min(cm, l / 1.9))), s = l / n - .002; return `<path d="M${sh(p[0])} ${sh(p[1])}L${sh(e[0])} ${sh(e[1])}" stroke-dasharray="0 ${s.toFixed(3)}"/>`; };
+      return `<g stroke="${see ? '#fff' : dark ? '#dedcd6' : '#202123'}" stroke-opacity="${see ? .95 : k < 1.3 ? .4 : dark ? .5 : .66}" stroke-width="${sh(Math.max(.7, .36 * k))}" stroke-linecap="round">${row(mx + 1, my, a - mx - 1, my)}${row(mx + 1, b - my, a - mx - 1, b - my)}${row(mx, my + 1, mx, b - my - 1)}${row(a - mx, my + 1, a - mx, b - my - 1)}</g>`; };
     const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const pts = corners(key);
       const top = fold || t !== 'h' ? pts : pts.map(p => [p[0], p[1] - .32 * k]);   // les trous suivent la tôle surélevée
-      const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0])   // surélevée de 3 mm vers l'extérieur
+      const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0], /^int/.test(v || ''))   // surélevée de 3 mm vers l'extérieur
         + (/trou/.test(v || '') ? holes(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col)
-          : /^int/.test(v || '') ? rim(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col) : '');
+          : /^int/.test(v || '') ? rim(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, fold && t === 'v') : '');
       if (t !== 'f' || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
       return q + `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
