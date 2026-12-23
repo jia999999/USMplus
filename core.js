@@ -18,7 +18,9 @@ const Core = (() => {
   const COTES = [10, 15, 17.5, 20, 25, 27.5, 35, 39.5, 50, 75], PORTES = { 35: [35], 39.5: [35], 50: [17.5, 25, 35, 39.5], 75: [17.5, 25, 35, 39.5] };
   const panelOk = (x, y) => { const [a, b] = [+x, +y].sort((m, n) => m - n); return COTES.includes(a) && COTES.includes(b) && b >= 25 && a < 75 && !(b === 27.5 && a < 20); };
   const doorOk = (w, h) => (PORTES[w] || []).includes(+h);
-  const sizes = v => { const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
+  // plateaux : tablettes intermédiaires et rayons coulissants du catalogue USM
+  const PLATEAUX = ['25|75', '35|39.5', '35|50', '35|75', '39.5|50', '50|50', '50|75'];
+  const sizes = v => { if (/^plateau/.test(v || '')) return [...PLATEAUX]; const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
   const parse = id => {
     const p = id.split('|');
     if (p[0] === 't') return { fam: 't', len: +p[1], v: p[2] || '' };

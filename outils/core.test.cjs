@@ -54,5 +54,6 @@ test('tailles de panneaux et de portes', () => {
   for (const x of ['20|25', '20|75', '25|27.5', '27.5|75', '10|25', '50|75']) assert.ok(p.includes(x), x);
   for (const x of ['75|75', '10|10', '15|17.5', '17.5|20', '20|20', '17.5|27.5']) assert.ok(!p.includes(x), x);
   assert.deepEqual(d, ['17.5|50', '17.5|75', '25|50', '25|75', '35|35', '35|39.5', '35|50', '35|75', '39.5|50', '39.5|75']);
+  assert.equal(C.sizes('plateau').length, 7); assert.ok(C.sizes('plateau').every(x => p.includes(x)));
   assert.ok(C.doorOk(75, 35)); assert.ok(!C.doorOk(35, 75)); assert.ok(!C.doorOk(35, 39.5));
 });
