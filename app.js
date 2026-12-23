@@ -218,7 +218,7 @@ function sSettings() {
 const VIEWS = { pieces: vPieces, meubles: vMeubles, projets: vProjets, recu: vRecu };
 function render(top) {
   const y = scrollY; $('#view').innerHTML = VIEWS[U.tab]();
-  $('#nav').innerHTML = [['pieces', 'Inventaire'], ['meubles', 'Meubles'], ['projets', 'Projets'], ['recu', '+ Reçu']].map(([k, t]) => `<button data-a="tab" data-v="${k}" class="${U.tab === k ? 'on' : ''}"${U.tab === k ? ' aria-current="page"' : ''}>${t}</button>`).join('');
+  $('#nav').innerHTML = '<span class="nom" aria-label="USM+">USM<i></i></span>' + [['pieces', 'Inventaire'], ['meubles', 'Meubles'], ['projets', 'Projets'], ['recu', '+ Reçu']].map(([k, t]) => `<button data-a="tab" data-v="${k}" class="${U.tab === k ? 'on' : ''}"${U.tab === k ? ' aria-current="page"' : ''}>${t}</button>`).join('');
   scrollTo(0, top ? 0 : y);
 }
 const sheetOpen = () => !$('#sheet').hidden;
