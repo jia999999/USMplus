@@ -196,6 +196,7 @@ const Core = (() => {
      Caisson à tiroirs : 24 × 31 × 33,5 cm, tiroirs plats dans un cadre fin, encoche au milieu, deux rainures autour de la boîte */
   const OBJ = { Noir: '#26282b', 'Gris clair': '#cbcdcb' };
   function objet(name) {
+    if (/^martini glass?$/i.test(name.trim())) return { type: 'verre' };
     const f = /^inos 25 ?x ?35 ?x ?(10|20)(?: (gris clair|anthracite|noir))?( sans couvercle)?$/i.exec(name.trim()); if (f) return { type: 'feutre', haut: +f[1], col: /clair/i.test(f[2] || '') ? 'Gris clair' : 'Anthracite', couvercle: !f[3] };
     const m = /^inos c4(?: \((\d+)\))? (noir|gris clair)$/i.exec(name.trim()); if (!m) return null;
     const n = +(m[1] || 5); if (![2, 5, 10].includes(n)) return null;
@@ -228,7 +229,33 @@ const Core = (() => {
     const gw = (W + dx) * k, gh = ech ? (31 + 33.5 * .27) * k : (H + E + dy) * k;
     return `<g transform="translate(${R((w - gw) / 2)} ${R(h - pad - (h - 2 * pad - gh) / 2)})">${s}</g>`;
   }
-  function drawObjet(o, opt) { return o.type === 'feutre' ? drawFeutre(o, opt) : drawTiroirs(o, opt); }
+  // Verre à martini (21 cm) : silhouette relevée sur photo, en 690e de la hauteur ; [hauteur depuis le bord, demi-largeur]
+  const VERRE = [[8, 171], [16, 172], [26, 171], [38, 167], [50, 161], [60, 153.5], [80, 138], [100, 121.5], [120, 106], [140, 92], [160, 79], [180, 67], [200, 57], [220, 49], [240, 42], [260, 36], [280, 30.5], [300, 25.5], [320, 22], [340, 19.5], [360, 17.5], [380, 15.7], [400, 14.2], [420, 13], [450, 11.7], [480, 11], [540, 10.8], [590, 11.4], [620, 12.8], [640, 15], [650, 18], [658, 25], [664, 44], [668, 64]];
+  function drawVerre(o, { w, h, pad = 6, ech = false }) {
+    const k = ech ? Math.min((w - 2 * pad) / (24 + 33.5 * .37), (h - 2 * pad) / (31 + 33.5 * .27 + .8)) : Math.min((w - 2 * pad) / 11, (h - 2 * pad) / 21.4), u = k * 21 / 690, R = v => Math.round(v * 100) / 100, N = '#15181a', e = v => R(Math.max(.35, v * u));
+    // courbe lisse par les points relevés
+    const suite = l => l.map((p, i) => { if (!i) return ''; const a = l[i - 2] || l[i - 1], b = l[i - 1], d = l[i + 1] || p; return `C${[b[0] + (p[0] - a[0]) / 6, b[1] + (p[1] - a[1]) / 6, p[0] - (d[0] - b[0]) / 6, p[1] - (d[1] - b[1]) / 6, p[0], p[1]].map(v => R(v * u)).join(' ')}`; }).join('');
+    const pt = p => `${R(p[0] * u)} ${R(p[1] * u)}`, cote = (l, s) => l.map(([y, x]) => [s * x, y]), entre = (y0, y1) => VERRE.filter(p => p[0] >= y0 && p[0] <= y1), ligne = l => 'M' + pt(l[0]) + suite(l), forme = (g, d) => { const r = [...d].reverse(); return ligne(g) + 'L' + pt(r[0]) + suite(r) + 'Z'; }, sym = l => forme(cote(l, -1), cote(l, 1));
+    const ell = (y, rx, ry, a) => `<ellipse cy="${R(y * u)}" rx="${R(rx * u)}" ry="${R(ry * u)}" ${a}/>`, lin = (id, x2, y2, ...s) => `<linearGradient id="v-${id}" x1="0" y1="0" x2="${x2}" y2="${y2}">${s.map(([a, c, q]) => `<stop offset="${a}" stop-color="${c}" stop-opacity="${q}"/>`).join('')}</linearGradient>`;
+    // intérieur du verre, puis reflet clair au cœur de la tige
+    const creux = [[-79, 158], [-62, 178], [-47, 198], [-34, 218], [-22, 237], [-11, 250], [0, 254], [11, 250], [22, 237], [34, 218], [47, 198], [62, 178], [79, 158]], coeur = [[262, 19], [280, 16.5], [300, 14], [330, 11.2], [360, 9.2], [400, 7.6], [450, 6.5], [540, 6], [590, 6.3], [620, 7.2], [640, 9]];
+    let s = `<defs>${lin('c', 1, 0, [0, N, .3], [.07, '#ffffff', .3], [.3, '#ffffff', .5], [.62, '#ffffff', .3], [.93, '#ffffff', .2], [1, N, .34])}${lin('b', 0, 1, [0, N, 0], [.35, N, .25], [1, N, .88])}${lin('e', 0, 1, [0, '#ffffff', 0], [.55, '#ffffff', 0], [.84, '#dfe0de', .9], [1, '#c6c8c6', 1])}${lin('t', 1, 0, [0, N, .95], [.4, '#33383a', .8], [1, N, .95])}${lin('p', 0, 1, [0, '#ffffff', .75], [1, '#aeb2b1', .55])}</defs>`;
+    s += Array.from({ length: 6 }, (_, i) => ell(686, 126 + i * 9, 24 + i * 5, `transform="translate(${R(10 * u)} ${R(4 * u)})" fill="#17181a" fill-opacity=".045"`)).join('');
+    // pied : disque clair, tranche sombre devant
+    s += ell(678, 131, 23, `fill="url(#v-p)" stroke="${N}" stroke-opacity=".35" stroke-width="${e(1.6)}"`) + `<path d="M${pt([-131, 677])}A${R(131 * u)} ${R(23 * u)} 0 0 0 ${pt([131, 677])}A${R(133 * u)} ${R(15 * u)} 0 0 1 ${pt([-131, 677])}Z" fill="${N}" fill-opacity=".82"/><path d="M${pt([-96, 670])}A${R(118 * u)} ${R(18 * u)} 0 0 1 ${pt([-34, 662])}M${pt([52, 690])}A${R(118 * u)} ${R(18 * u)} 0 0 0 ${pt([106, 682])}" stroke="#fff" stroke-opacity=".9" stroke-width="${e(3)}" stroke-linecap="round"/>`;
+    // tige
+    s += `<path d="${sym(entre(240, 668))}" fill="url(#v-t)"/>` + ell(668, 64, 9, `fill="${N}" fill-opacity=".9"`) + `<path d="${sym(coeur)}" fill="#f1f1ef" fill-opacity=".94"/><path d="M${pt([-9, 652])}Q${pt([0, 656])} ${pt([9, 652])}M${pt([-22, 667])}Q${pt([0, 672])} ${pt([22, 667])}" stroke="#eeeeec" stroke-opacity=".8" stroke-width="${e(3.4)}" stroke-linecap="round"/>`;
+    // coupe : une seule forme jusqu'au fond arrondi, verre épais en bas, creux sombre
+    const fond = [...entre(8, 220), [238, 38], [252, 25], [260, 11], [262, 0]], coupe = ligne(cote(fond, -1)) + suite([[0, 262], ...cote(fond, 1).reverse().slice(1)]) + 'Z';
+    s += `<path d="${coupe}" fill="url(#v-e)"/><path d="${coupe}" fill="url(#v-c)"/><path d="${ligne(creux)}" stroke="url(#v-b)" stroke-width="${e(11)}"/>`;
+    for (const c of [-1, 1]) s += `<path d="${ligne(cote(entre(8, 240), c))}" stroke="${N}" stroke-opacity=".5" stroke-width="${e(2)}"/><path d="${forme(cote(entre(100, 260), c), cote(entre(100, 260).map(([y, x]) => [y, x - Math.min(5.5, (y - 100) / 18)]), c))}" fill="${N}" fill-opacity=".85"/>`;
+    s += ell(9, 171, 13, `fill="#ffffff" fill-opacity=".22" stroke="${N}" stroke-opacity=".5" stroke-width="${e(1.8)}"`) + `<path d="${ligne([[-150, 44], [-134, 72], [-110, 104], [-84, 136], [-62, 164]])}" stroke="#fff" stroke-opacity=".85" stroke-width="${e(7)}" stroke-linecap="round"/><path d="${ligne([[146, 58], [128, 84], [108, 110]])}" stroke="#fff" stroke-opacity=".6" stroke-width="${e(4)}" stroke-linecap="round"/>`;
+    const bas = ech ? h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 : h - pad - (h - 2 * pad - 21 * k) / 2;
+    return `<g transform="translate(${R(w / 2)} ${R(bas - 700 * u)})">${s}</g>`;
+  }
+  // Dessins à la même échelle : où commence l'objet, pour ne pas laisser de vide au-dessus des petits
+  function hautObjet(o, { w, h, pad = 6 }) { const k = Math.min((w - 2 * pad) / (24 + 33.5 * .37), (h - 2 * pad) / (31 + 33.5 * .27 + .8)), cm = o.type === 'verre' ? 21.4 : o.type === 'feutre' ? (o.haut === 20 ? 19 : 9.5) + 1 + 32.2 * .27 : (o.n === 2 ? 13.5 : 31) + 33.5 * .27; return Math.max(0, Math.floor(h - pad - (h - 2 * pad - (31 + 33.5 * .27) * k) / 2 - cm * k - pad)); }
+  function drawObjet(o, opt) { if (o.type === 'verre') return drawVerre(o, opt); return o.type === 'feutre' ? drawFeutre(o, opt) : drawTiroirs(o, opt); }
   function drawTiroirs(o, { w, h, pad = 6, ech = false }) {
     // le 2 tiroirs a les mêmes tiroirs que le 5, dans un caisson bas ; ech : tous à la même échelle, posés au même niveau
     const W = 24, H = o.n === 2 ? 13.5 : 31, D = 33.5, HR = ech ? 31 : H, dx = D * .37, dy = D * .27, q = .07, k = Math.min((w - 2 * pad) / (W + dx), (h - 2 * pad) / (HR + dy + .8)), R = v => Math.round(v * 100) / 100, dark = o.col === 'Noir', hex = OBJ[o.col], u = 'o-' + (dark ? 'n' : 'g');
@@ -375,6 +402,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, COLORS, TUBES, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
