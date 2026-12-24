@@ -127,7 +127,7 @@ function vPieces() {
   if (U.sub === 'tubes') {
     const t = by('t');
     b += `<div class="duo pieces"><div class="g"><button class="hero" data-a="piece" data-v="s|boule">${HERO}<span><b${nb('s|boule') > 999 ? ' class="long"' : ''}>${nb('s|boule')}</b>boules<br><small style="font-size:15px;font-weight:400">${f ? pl(C.total(S, 's|boule') - nb('s|boule'), 'montée') : 'dont ' + pl(S.libre['s|boule'] || 0, 'libre')}</small></span></button>
-    <div class="small">${[['connecteur', 'connec­teurs'], ['pied', 'pieds'], ['pied-angle', "pieds d'angle"], ['connecteur-boule', 'connec­teurs de meubles'], ['support-penderie', 'supports penderie'], ['roulette', 'roulettes'], ['roulette-frein', 'roulettes à frein'], ['pot-terracotta', 'pots terracotta'], ['pot-basalte', 'pots basalte'], ['fixation-coulissante', 'fixations de porte coulissante']].filter(([k]) => !/^(roulette|pot|fixation)/.test(k) || C.total(S, 's|' + k)).map(([k, n]) => `<button data-a="piece" data-v="s|${k}"><b>${nb('s|' + k)}</b>${n}</button>`).join('')}</div></div><div class="d">
+    ${petites(k => nb('s|' + k))}</div><div class="d">
     <div class="sec row" style="margin-top:12px"><h2>Tubes à l'échelle, en mm</h2><b>${tot(t)} ${f ? 'libres' : 'au total'}</b></div>
     ${t.map(i => { const p = C.parse(i), n = nb(i); return `<button class="tube" data-a="piece" data-v="${esc(i)}" aria-label="${esc(C.name(i))}, ${n}"><b>${p.len}</b><span>${bar(p.len, LARGE.matches ? Math.min(460, (innerWidth - 266) * .636 - 225) : Math.min(205, innerWidth - 184), n, p.v)}${p.v ? 'fendu' : ''}</span><strong${n ? '' : ' class="soft"'}>${n}</strong></button>`; }).join('')}</div></div>`;
   } else if (U.sub === 'panneaux') {
@@ -143,6 +143,10 @@ function vPieces() {
   return b;
 }
 const glassChip = (now, a) => `<button class="chip verre${now === C.VERRE ? ' on' : ''}" data-a="${a}" data-v="${C.VERRE}" aria-pressed="${now === C.VERRE}">Verre</button>`;
+// Petites pièces sous les boules : dessin, nombre, nom. Les accessoires n'apparaissent que si on en a ; le nombre de colonnes évite une pièce seule à la ligne
+const PETITES = [['connecteur', 'connec­teurs'], ['pied', 'pieds'], ['pied-angle', 'pieds d’angle'], ['connecteur-boule', 'connec­teurs de meubles'], ['support-penderie', 'supports penderie'], ['roulette', 'roulettes'], ['roulette-frein', 'roulettes à frein'], ['fixation-coulissante', 'fixations coulis­santes'], ['pot-terracotta', 'pots terracotta'], ['pot-basalte', 'pots basalte']];
+const petites = nb => { const l = PETITES.filter(([k], i) => i < 3 || C.total(S, 's|' + k)), n = l.length, col = n < 6 ? n : n % 3 === 0 ? 3 : n === 10 ? 5 : 4, seul = s => s.replace(/s(?= |$)/, '').replace('santes', 'sante');
+  return `<div class="small" style="--n:${col};--m:${n === 5 ? 3 : Math.min(4, col)}">${l.map(([k, nom]) => `<button data-a="piece" data-v="s|${k}"><span class="im">${ICON[k]}</span><b>${nb(k)}</b>${nb(k) > 1 ? nom : seul(nom)}</button>`).join('')}</div>`; };
 const softChip = (now, a, v) => `<button class="chip${/^Soft/.test(now) ? ' on' : ''}" data-a="${a}" data-v="${v}" aria-pressed="${/^Soft/.test(now)}">Soft Panel</button>`;
 const dot = (c, on, a) => `<button class="dot${on ? ' on' : ''}" data-a="${a}" data-v="${esc(c)}" aria-label="${esc(c)}" aria-pressed="${on}" style="background:${C.tint(c)[0]}"></button>`;
 function sPiece(id) {
