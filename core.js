@@ -323,7 +323,7 @@ const Core = (() => {
         + face(f.facade, F1) + (out ? face(`f:${c - 1}:${r}`, F1) : '') + (is(c, r - 1) ? face(`f:${c}:${r - 1}`, F1) : '')
         + B([c, r, 0], [d, r, 0], [c, u, 0], [d, u, 0]);
     }
-    // porte ouverte : une tôle de 1,5 cm à bord plié. On ne dessine que ses côtés tournés vers nous
+    // porte ouverte : une tôle de 1,5 cm, unie à l'intérieur. On ne dessine que ses côtés tournés vers nous
     const zone = i => clic ? ` data-a="porte" data-v="${i}"` : '', at3 = (x, y, d) => { const X0 = x * k, l = -y * k, z = -d / pl.D; return [X0 + (ox + (W * k - X0) * q0) * z, l - (oy + (H * k + l) * q0) * z]; };
     if (clic) for (const { i, p } of battants) if (!p) s += `<path${zone(i)} d="${path([P(+i.split(':')[1], +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2] + 1, 0), P(+i.split(':')[1], +i.split(':')[2] + 1, 0)])}" fill="#fff" fill-opacity="0"/>`;
     // plateaux à toucher : leur dessus et leur bord, sans déborder de la case
@@ -361,7 +361,7 @@ const Core = (() => {
       for (const [q, o] of [[[T(x1, 0, 1), T(x1, 0, 0), T(x1, 1, 0), T(x1, 1, 1)], 'cote'], [[T(x0, 0, 0), T(x0, 0, 1), T(x0, 1, 1), T(x0, 1, 0)], 'gauche'], [[T(x0, 1, 1), T(x1, 1, 1), T(x1, 1, 0), T(x0, 1, 0)], sin > .5 ? 'face' : 'haut']]) if (vu(q)) s += pan(q, o);
       if (vu(dehors)) s += pan(dehors, 'face');
       s += `<image href="chrome-poignee.webp" x="${sh(l / 2 - 2.4)}" y="${sh(h - 5.2 - 2.4)}" width="4.8" height="4.8" transform="${onto(dehors, l, h)}"${vu(dehors) ? '' : ' opacity="0"'}/>`;
-      if (vu(dedans)) { const m = inset(dedans, Math.max(1, 1.5 * k)); s += pan(dedans, 'haut') + `<path d="${path(m)}" stroke="${INK}" stroke-opacity=".22" stroke-width="${sh(Math.max(.5, .3 * k))}"/><path d="${path(inset(dedans, Math.max(1.4, 1.9 * k)))}" stroke="#fff" stroke-opacity=".28" stroke-width="${fin}"/><g transform="${onto(dedans, l, h)}"><circle cx="${sh(l / 2)}" cy="${sh(h - 5.2)}" r="1.15" fill="#8d9396" stroke="#3f4447" stroke-width=".3"/><circle cx="${sh(l / 2)}" cy="${sh(h - 5.2)}" r=".5" fill="#4a4e51"/></g>`; }
+      if (vu(dedans)) s += pan(dedans, 'haut') + `<g transform="${onto(dedans, l, h)}"><circle cx="${sh(l / 2)}" cy="${sh(h - 5.2)}" r="1.15" fill="#8d9396" stroke="#3f4447" stroke-width=".3"/><circle cx="${sh(l / 2)}" cy="${sh(h - 5.2)}" r=".5" fill="#4a4e51"/></g>`;
       s += '</g>'; }
     // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
     const low = []; for (const [c, r] of cs) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (held.has(`${x}:0:${z}`) && !low.some(q => q[0] === x && q[1] === z)) low.push([x, z]);
