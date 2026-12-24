@@ -91,27 +91,37 @@ const feet = parts => ['pied', 'pied-angle', 'roulette', 'roulette-frein'].map(k
 const drawing = (plan, w, h, o = {}) => { const d = C.draw(plan, { w, h, ...o }); return `<svg class="dr" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g transform="${d.pos(w, h)}">${d.svg}</g></svg>`; };
 // Dessin dont les portes s'ouvrent au doigt. L'ouverture n'est pas enregistrée : changer de meuble referme tout
 const OUV = { id: '', t: {}, vise: {}, vue: null, raf: 0 };
-const avecPortes = (id, plan, w, h, o) => { if (OUV.id !== id) { cancelAnimationFrame(OUV.raf); Object.assign(OUV, { id, t: {}, vise: {}, raf: 0 }); } const po = C.portes(plan), ti = C.tiroirs(plan), l = [...po, ...ti]; OUV.liste = l; if (!l.length) { OUV.vue = null; return drawing(plan, w, h, o); }
+const avecPortes = (id, plan, w, h, o) => { if (OUV.id !== id) { cancelAnimationFrame(OUV.raf); Object.assign(OUV, { id, t: {}, vise: {}, raf: 0 }); } const po = C.portes(plan), ti = C.tiroirs(plan), l = [...po, ...ti]; OUV.liste = l; if (!l.length) { OUV.vue = null; return `<div class="portes">${drawing(plan, w, h, o)}</div>`; }
   OUV.vue = () => drawing(plan, w, h, { ...o, clic: true, ouvert: Object.fromEntries(Object.entries(OUV.t).map(([k, x]) => [k, x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2])) });
   return `<div class="portes">${OUV.vue()}</div><div class="row soft" style="font-size:14px;margin-top:6px"><span>${!ti.length ? 'Touche une porte pour l’ouvrir.' : !po.length ? 'Touche un plateau pour le sortir.' : 'Touche une porte ou un plateau.'}</span>${l.length > 1 ? `<button class="link" data-a="portes" style="font-size:14px">${toutes()}</button>` : ''}</div>`; };
 const toutes = () => OUV.liste.every(k => OUV.vise[k]) ? 'Tout fermer' : 'Tout ouvrir';
+// Images des dessins (boules, pieds, serrures) : une image recréée met un instant à s'afficher. Celles d'un écran qu'on quitte vont donc
+// en réserve, déjà chargées, et le suivant s'en sert. La réserve est remplie une première fois au démarrage
+const RES = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); RES.setAttribute('aria-hidden', 'true'); RES.setAttribute('style', 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:.01;pointer-events:none');
+RES.innerHTML = [['chrome-schema', 380], ['chrome-schema-face', 300], ['chrome-pied', 130], ['chrome-poignee', 50], ['chrome-pied-angle', 40]].map(([n, q]) => `<image href="${n}.webp" width="1" height="1"/>`.repeat(q)).join('') + '<image href="chrome-angle.webp?v=3" width="1" height="1"/>';
+const VIDE = document.implementation.createHTMLDocument(''), images = e => e.tagName === 'image' ? [e] : e.querySelectorAll ? [...e.querySelectorAll('image')] : [];
+const range = e => { if (RES.childElementCount < 2500) for (const i of images(e)) { for (const { name } of [...i.attributes]) if (name !== 'href') i.removeAttribute(name); i.setAttribute('width', 1); i.setAttribute('height', 1); RES.append(i); } };
+const puise = e => { const l = images(e); if (!l.length) return e; const tas = {}; for (const i of RES.children) (tas[i.getAttribute('href')] ||= []).push(i);
+  for (const i of l) { const r = tas[i.getAttribute('href')]?.pop(); if (!r) continue; for (const { name, value } of i.attributes) r.setAttribute(name, value); if (i === e) e = r; else i.replaceWith(r); } return e; };
+const neuf = html => { const d = VIDE.createElement('div'); d.innerHTML = html; return d; };
+const pose = (el, html) => { const d = neuf(html); range(el); puise(d); el.replaceChildren(...d.childNodes); };
 // Passe d'un dessin au suivant sans recréer ses éléments : une image recréée à chaque pas disparaîtrait le temps de se recharger
-function morph(a, b) { for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name); for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
-  const cle = e => e.tagName + (e.getAttribute('href') || '') + (e.dataset.v || ''), A = [...a.children], B = [...b.children]; let n = 0, m = 0;
+function morph(a, b) { if (a.nodeType !== 1) { if (a.data !== b.data) a.data = b.data; return; } for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name); for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  const cle = e => e.nodeType !== 1 ? '#' : e.tagName + (e.getAttribute('href') || '') + (e.dataset.v || ''), A = [...a.childNodes], B = [...b.childNodes]; let n = 0, m = 0;
   while (n < A.length && n < B.length && cle(A[n]) === cle(B[n])) n++;
   while (m < A.length - n && m < B.length - n && cle(A[A.length - 1 - m]) === cle(B[B.length - 1 - m])) m++;
   for (let i = 0; i < n; i++) morph(A[i], B[i]); for (let i = 1; i <= m; i++) morph(A[A.length - i], B[B.length - i]);
   // au milieu, la plus longue suite commune ; les images comptent double, triple… pour ne jamais être sacrifiées
-  const p = A.slice(n, A.length - m), q = B.slice(n, B.length - m); if (!p.length && !q.length) return; const fin = m ? A[A.length - m] : null, kp = p.map(cle), kq = q.map(cle), poids = e => e.tagName === 'image' || e.dataset.v ? 1e4 : 1, W = q.length + 1, T = new Float64Array((p.length + 1) * W);
+  const p = A.slice(n, A.length - m), q = B.slice(n, B.length - m); if (!p.length && !q.length) return; const fin = m ? A[A.length - m] : null, kp = p.map(cle), kq = q.map(cle), poids = e => e.nodeType === 1 && (e.tagName === 'image' || e.dataset.v || e.querySelector('image')) ? 1e4 : 1, W = q.length + 1, T = new Float64Array((p.length + 1) * W);
   for (let i = p.length - 1; i >= 0; i--) for (let j = q.length - 1; j >= 0; j--) T[i * W + j] = Math.max(T[(i + 1) * W + j], T[i * W + j + 1], kp[i] === kq[j] ? T[(i + 1) * W + j + 1] + poids(p[i]) : 0);
-  let i = 0, j = 0; while (i < p.length || j < q.length) if (i < p.length && j < q.length && kp[i] === kq[j] && T[i * W + j] === T[(i + 1) * W + j + 1] + poids(p[i])) morph(p[i++], q[j++]); else if (j < q.length && (i === p.length || T[i * W + j] === T[i * W + j + 1])) a.insertBefore(q[j++], i < p.length ? p[i] : fin); else p[i++].remove(); }
+  let i = 0, j = 0; while (i < p.length || j < q.length) if (i < p.length && j < q.length && kp[i] === kq[j] && T[i * W + j] === T[(i + 1) * W + j + 1] + poids(p[i])) morph(p[i++], q[j++]); else if (j < q.length && (i === p.length || T[i * W + j] === T[i * W + j + 1])) a.insertBefore(puise(q[j++]), i < p.length ? p[i] : fin); else { range(p[i]); p[i++].remove(); } }
 const porteDe = k => 'f:' + k.split(':').slice(1, 3).join(':');
 function bouge() { cancelAnimationFrame(OUV.raf); const b = document.querySelector('[data-a=portes]'); if (b) b.textContent = toutes(); let avant = 0; const net = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const pas = now => { const d = net ? 1 : avant ? Math.min(.12, (now - avant) / 520) : .02; avant = now; let encore = false;
     for (const k of OUV.liste) { const but = OUV.vise[k] ? 1 : 0, x = OUV.t[k] || 0; if (x !== but) {
       // la porte d'abord, le plateau ensuite ; et l'inverse pour refermer
       if (but ? k[0] === 'p' && OUV.liste.includes(porteDe(k)) && (OUV.t[porteDe(k)] || 0) < 1 : k[0] === 'f' && OUV.liste.some(q => q[0] === 'p' && porteDe(q) === k && OUV.t[q] > 0)) { encore = true; continue; } OUV.t[k] = but > x ? Math.min(1, x + d) : Math.max(0, x - d); if (OUV.t[k] !== but) encore = true; } }
-    const z = document.querySelector('#view .portes'); if (!z || !OUV.vue) return; const neuf = document.createElement('div'); neuf.innerHTML = OUV.vue(); morph(z.firstElementChild, neuf.firstElementChild); if (encore) OUV.raf = requestAnimationFrame(pas); };
+    const z = document.querySelector('#view .portes'); if (!z || !OUV.vue) return; morph(z.firstElementChild, neuf(OUV.vue()).firstElementChild); if (encore) OUV.raf = requestAnimationFrame(pas); };
   OUV.raf = requestAnimationFrame(pas); }
 // Écran large : deux colonnes (.g à gauche, .d à droite). Sur téléphone ces blocs n'existent pas pour l'affichage (display:contents).
 const LARGE = matchMedia('(min-width:900px) and (min-height:500px)'); LARGE.addEventListener('change', () => { if (!sheetOpen()) render(); });
@@ -347,13 +357,15 @@ function sSettings() {
 /* ---------- Affichage ---------- */
 const VIEWS = { pieces: vPieces, meubles: vMeubles, projets: vProjets, recu: vRecu };
 function render(top) {
-  const y = scrollY; $('#view').innerHTML = VIEWS[U.tab]();
+  const y = scrollY, v = $('#view'), html = VIEWS[U.tab](); if (!RES.isConnected) document.body.append(RES);
+  // d'un meuble à l'autre, l'écran est mis à jour sur place : rien ne clignote
+  if (U.tab === 'meubles' && v.dataset.vue === 'meubles') morph(v, Object.assign(neuf(html), { className: v.className, id: 'view' })); else pose(v, html); v.dataset.vue = U.tab;
   $('#nav').innerHTML = '<span class="nom" aria-label="USM+">USM<i></i></span>' + [['pieces', 'Inventaire'], ['meubles', 'Meubles'], ['projets', 'Projets'], ['recu', '+ Reçu']].map(([k, t]) => `<button data-a="tab" data-v="${k}" class="${U.tab === k ? 'on' : ''}"${U.tab === k ? ' aria-current="page"' : ''}>${t}</button>`).join('');
   scrollTo(0, top ? 0 : y); warn();
 }
 const sheetOpen = () => !$('#sheet').hidden;
-function sheet(h) { $('#toast').hidden = true; const s = $('#sheet'), y = s.hidden ? 0 : s.firstChild.scrollTop; s.innerHTML = `<div class="box" role="dialog" aria-modal="true"><div style="float:right;margin:-8px -10px 0 8px"><button class="icon" data-a="close" aria-label="Fermer">×</button></div>${h}</div>`; s.hidden = false; document.body.style.overflow = 'hidden'; s.firstChild.scrollTop = y; }
-function close() { U.picking = null; $('#sheet').hidden = true; $('#sheet').innerHTML = ''; document.body.style.overflow = ''; if (U.stale && !U.build) { U.stale = false; render(); } }
+function sheet(h) { $('#toast').hidden = true; const s = $('#sheet'), y = s.hidden ? 0 : s.firstChild.scrollTop; pose(s, `<div class="box" role="dialog" aria-modal="true"><div style="float:right;margin:-8px -10px 0 8px"><button class="icon" data-a="close" aria-label="Fermer">×</button></div>${h}</div>`); s.hidden = false; document.body.style.overflow = 'hidden'; s.firstChild.scrollTop = y; }
+function close() { U.picking = null; $('#sheet').hidden = true; pose($('#sheet'), ''); document.body.style.overflow = ''; if (U.stale && !U.build) { U.stale = false; render(); } }
 let tt; function toast(m, act, ms) { const t = $('#toast'); t.innerHTML = `<span>${esc(m)}</span>${act ? '<button data-a="undo">Annuler</button>' : ''}`; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, ms || (act ? 7000 : 4000)); }
 const clip = async (txt, msg) => { try { await navigator.clipboard.writeText(txt); toast(msg); } catch { sheet(`<h2>À copier</h2><textarea style="width:100%;height:240px;font-size:16px" readonly>${esc(txt)}</textarea>`); } };
 const steps = { qty: () => ({ get: () => U.qty, set: n => U.qty = Math.max(1, n) }), sheetQty: () => ({ get: () => U.sheetQty, set: n => U.sheetQty = n }), ed: id => ({ get: () => U.ed.parts[id], set: n => U.ed.parts[id] = n }), cher: id => ({ get: () => S.cherche?.[id] || 0, set: n => { const o = { ...S.cherche }; n ? o[id] = n : delete o[id]; S.cherche = o; undo = null; save(); render(); } }) };
