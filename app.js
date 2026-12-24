@@ -95,10 +95,20 @@ const avecPortes = (id, plan, w, h, o) => { if (OUV.id !== id) { cancelAnimation
   OUV.vue = () => drawing(plan, w, h, { ...o, clic: true, ouvert: Object.fromEntries(Object.entries(OUV.t).map(([k, x]) => [k, x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2])) });
   return `<div class="portes">${OUV.vue()}</div><div class="row soft" style="font-size:14px;margin-top:6px"><span>Touche une porte pour l’ouvrir.</span>${l.length > 1 ? `<button class="link" data-a="portes" style="font-size:14px">${toutes()}</button>` : ''}</div>`; };
 const toutes = () => OUV.liste.every(k => OUV.vise[k]) ? 'Tout fermer' : 'Tout ouvrir';
+// Passe d'un dessin au suivant sans recréer ses éléments : une image recréée à chaque pas disparaîtrait le temps de se recharger
+function morph(a, b) { for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name); for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  const cle = e => e.tagName + (e.getAttribute('href') || '') + (e.dataset.v || ''), A = [...a.children], B = [...b.children]; let n = 0, m = 0;
+  while (n < A.length && n < B.length && cle(A[n]) === cle(B[n])) n++;
+  while (m < A.length - n && m < B.length - n && cle(A[A.length - 1 - m]) === cle(B[B.length - 1 - m])) m++;
+  for (let i = 0; i < n; i++) morph(A[i], B[i]); for (let i = 1; i <= m; i++) morph(A[A.length - i], B[B.length - i]);
+  // au milieu, la plus longue suite commune ; les images comptent double, triple… pour ne jamais être sacrifiées
+  const p = A.slice(n, A.length - m), q = B.slice(n, B.length - m); if (!p.length && !q.length) return; const fin = m ? A[A.length - m] : null, kp = p.map(cle), kq = q.map(cle), poids = e => e.tagName === 'image' || e.dataset.v ? 1e4 : 1, W = q.length + 1, T = new Float64Array((p.length + 1) * W);
+  for (let i = p.length - 1; i >= 0; i--) for (let j = q.length - 1; j >= 0; j--) T[i * W + j] = Math.max(T[(i + 1) * W + j], T[i * W + j + 1], kp[i] === kq[j] ? T[(i + 1) * W + j + 1] + poids(p[i]) : 0);
+  let i = 0, j = 0; while (i < p.length || j < q.length) if (i < p.length && j < q.length && kp[i] === kq[j] && T[i * W + j] === T[(i + 1) * W + j + 1] + poids(p[i])) morph(p[i++], q[j++]); else if (j < q.length && (i === p.length || T[i * W + j] === T[i * W + j + 1])) a.insertBefore(q[j++], i < p.length ? p[i] : fin); else p[i++].remove(); }
 function bouge() { cancelAnimationFrame(OUV.raf); const b = document.querySelector('[data-a=portes]'); if (b) b.textContent = toutes(); let avant = 0; const net = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const pas = now => { const d = net ? 1 : avant ? Math.min(.12, (now - avant) / 520) : .02; avant = now; let encore = false;
     for (const k of OUV.liste) { const but = OUV.vise[k] ? 1 : 0, x = OUV.t[k] || 0; if (x !== but) { OUV.t[k] = but > x ? Math.min(1, x + d) : Math.max(0, x - d); if (OUV.t[k] !== but) encore = true; } }
-    const z = document.querySelector('#view .portes'); if (!z || !OUV.vue) return; z.innerHTML = OUV.vue(); if (encore) OUV.raf = requestAnimationFrame(pas); };
+    const z = document.querySelector('#view .portes'); if (!z || !OUV.vue) return; const neuf = document.createElement('div'); neuf.innerHTML = OUV.vue(); morph(z.firstElementChild, neuf.firstElementChild); if (encore) OUV.raf = requestAnimationFrame(pas); };
   OUV.raf = requestAnimationFrame(pas); }
 // Écran large : deux colonnes (.g à gauche, .d à droite). Sur téléphone ces blocs n'existent pas pour l'affichage (display:contents).
 const LARGE = matchMedia('(min-width:900px) and (min-height:500px)'); LARGE.addEventListener('change', () => { if (!sheetOpen()) render(); });

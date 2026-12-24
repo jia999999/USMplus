@@ -248,7 +248,8 @@ const Core = (() => {
       const mx = Math.min(a * .16, Math.max(1.6, 1.62 * k * Math.hypot(...v) / area)), my = Math.min(b * .16, Math.max(1.6, 1.62 * k * Math.hypot(...u) / area)), dark = /Noir|Anthracite|Bleu acier/.test(col);
       const row = (x0, y0, x1, y1) => { const p = at(x0, y0), e = at(x1, y1), l = Math.hypot(e[0] - p[0], e[1] - p[1]), cm = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(Math.min(cm, l / 1.9))), s = l / n - .002; return `<path d="M${sh(p[0])} ${sh(p[1])}L${sh(e[0])} ${sh(e[1])}" stroke-dasharray="0 ${s.toFixed(3)}"/>`; };
       return `<g stroke="${see ? '#fff' : dark ? '#dedcd6' : '#202123'}" stroke-opacity="${see ? .95 : k < 1.3 ? .4 : dark ? .5 : .66}" stroke-width="${sh(Math.max(.7, .36 * k))}" stroke-linecap="round">${row(mx + 1, my, a - mx - 1, my)}${row(mx + 1, b - my, a - mx - 1, b - my)}${row(mx, my + 1, mx, b - my - 1)}${row(a - mx, my + 1, a - mx, b - my - 1)}</g>`; };
-    const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; if (verre(key)) return glace(key); if (SOFT[has[key].split('|')[0]]) return feutre(key, shades, op); const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
+    // quand les portes s'ouvrent, chaque serrure est dessinée à la fin, avec sa porte
+    const serrures = {}, face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; if (verre(key)) return glace(key); if (SOFT[has[key].split('|')[0]]) return feutre(key, shades, op); const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const pts = corners(key);
       const top = fold || t !== 'h' ? pts : pts.map(p => [p[0], p[1] - .32 * k]);   // les trous suivent la tôle surélevée
       const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0], /^int/.test(v || ''), ronds(key, top))   // surélevée de 3 mm vers l'extérieur
@@ -256,7 +257,7 @@ const Core = (() => {
           : /^int/.test(v || '') ? rim(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, fold && t === 'v') : '');
       if (t !== 'f' || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
-      return q + `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
+      const serrure = `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; if (clic) serrures[key] = serrure; return clic ? q : q + serrure; };
     // pots d'un panneau, du plus loin au plus proche ; la plante tient dans la hauteur de la case
     const potDessin = (c, y, partie) => mesPots.filter(q => q[0] === c && q[1] === y).map(q => [...q, pots(pl.cols[c], pl.D)[q[2]]]).sort((a, b) => a[4][1] - b[4][1]).map(([, , n, col, [cx, cy]]) => { const libre = cs.some(q => q[0] === c && q[1] === y) ? pl.rows[y] - 6.5 : 22, rond = (r, h) => { const l = Y[y] - (h + .32) * k, Q = (u, v) => { const z = 1 - v / pl.D, x = X[c] + u * k; return [x + (ox + (W * k - x) * q0) * z, l - (oy + (H * k + l) * q0) * z]; }, m = Q(cx, cy);
       // le pot reste droit : la perspective du meuble le ferait paraître penché. Son trou n'est donc pas percé, il le couvre
@@ -309,8 +310,11 @@ const Core = (() => {
     }
     // porte ouverte : une tôle de 1,5 cm à bord plié. On ne dessine que ses côtés tournés vers nous
     const zone = i => clic ? ` data-a="porte" data-v="${i}"` : '', at3 = (x, y, d) => { const X0 = x * k, l = -y * k, z = -d / pl.D; return [X0 + (ox + (W * k - X0) * q0) * z, l - (oy + (H * k + l) * q0) * z]; };
-    if (clic) for (const i of portes(pl)) s += `<path${zone(i)} d="${path(i in has ? corners(i) : [P(+i.split(':')[1], +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2] + 1, 0), P(+i.split(':')[1], +i.split(':')[2] + 1, 0)])}" fill="#fff" fill-opacity="0"/>`;
-    for (const b of battants.sort((p, q) => p.r - q.r || p.c - q.c)) { const { x0, y0, l, h, a } = b, sin = Math.sin(a), cos = Math.cos(a), x1 = x0 + l, fin = sh(Math.max(.4, .16 * k));
+    if (clic) for (const { i } of battants) s += `<path${zone(i)} d="${path([P(+i.split(':')[1], +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2] + 1, 0), P(+i.split(':')[1], +i.split(':')[2] + 1, 0)])}" fill="#fff" fill-opacity="0"/>`;
+    // une porte garde toujours son groupe et sa serrure, ouverte ou fermée : l'app déplace l'image au lieu de la recharger
+    const fermees = clic ? portes(pl).filter(i => i in has).map(i => ({ i, c: +i.split(':')[1], r: +i.split(':')[2], fermee: 1 })) : [];
+    for (const b of [...battants, ...fermees].sort((p, q) => p.r - q.r || p.c - q.c)) { if (b.fermee) { s += `<g${zone(b.i)}><path d="${path(corners(b.i))}" fill="#fff" fill-opacity="0"/>${serrures[b.i] || ''}</g>`; continue; }
+      const { x0, y0, l, h, a } = b, sin = Math.sin(a), cos = Math.cos(a), x1 = x0 + l, fin = sh(Math.max(.4, .16 * k));
       if (b.v) { const xl = x0 + l * cos, d = .4 + l * sin, q = [at3(x0, y0 + h, .4), at3(xl, y0 + h, d), at3(xl, y0, d), at3(x0, y0, .4)], pt = (u, v) => [0, 1].map(j => (q[0][j] * (1 - u) + q[1][j] * u) * (1 - v) + (q[3][j] * (1 - u) + q[2][j] * u) * v), bande = (u, e, o) => `<path d="${path([pt(u + .2, 0), pt(u + e + .2, 0), pt(u + e, 1), pt(u, 1)])}" fill="#fff" fill-opacity="${o}"/>`;
         s += `<g${zone(b.i)}><path d="${path(q)}" fill="#a9cbc6" fill-opacity=".3"/>${bande(.2, .13, .34)}${bande(.4, .05, .3)}<path d="${path(q)}" stroke="#4f7d77" stroke-opacity=".7" stroke-width="${sh(Math.max(.6, .34 * k))}"/><g transform="${onto(q, l, h)}">${ferrure(l, h, 1)}</g></g>`; continue; }
       // u : 0 à la charnière, 1 au bord libre ; e : 0 dedans, 1 dehors
@@ -320,7 +324,8 @@ const Core = (() => {
       const sous = is(b.c, b.r - 1) ? [[x0, y0 - 1.6, 0], [x1, y0 - 1.6, 0], [x1, y0 - 1.6 - 8 * sin, 0], [x0, y0 - 1.6 - 8 * sin, 0]] : b.r ? null : [[x0, -socle, 0], [x1, -socle, 0], [x1, -socle, h * sin], [x0, -socle, h * sin]];
       s += (sous ? `<path d="${path(sous.map(q => at3(...q)))}" fill="${INK}" fill-opacity="${sh(.16 * sin)}"/>` : '') + `<g${zone(b.i)}>`;
       for (const [q, o] of [[[T(x1, 0, 1), T(x1, 0, 0), T(x1, 1, 0), T(x1, 1, 1)], 'cote'], [[T(x0, 0, 0), T(x0, 0, 1), T(x0, 1, 1), T(x0, 1, 0)], 'gauche'], [[T(x0, 1, 1), T(x1, 1, 1), T(x1, 1, 0), T(x0, 1, 0)], sin > .5 ? 'face' : 'haut']]) if (vu(q)) s += pan(q, o);
-      if (vu(dehors)) s += pan(dehors, 'face') + `<g transform="${onto(dehors, l, h)}"><image href="chrome-poignee.webp" x="${sh(l / 2 - 2.4)}" y="${sh(h - 5.2 - 2.4)}" width="4.8" height="4.8"/></g>`;
+      if (vu(dehors)) s += pan(dehors, 'face');
+      s += `<image href="chrome-poignee.webp" x="${sh(l / 2 - 2.4)}" y="${sh(h - 5.2 - 2.4)}" width="4.8" height="4.8" transform="${onto(dehors, l, h)}"${vu(dehors) ? '' : ' opacity="0"'}/>`;
       if (vu(dedans)) { const m = inset(dedans, Math.max(1, 1.5 * k)); s += pan(dedans, 'haut') + `<path d="${path(m)}" stroke="${INK}" stroke-opacity=".22" stroke-width="${sh(Math.max(.5, .3 * k))}"/><path d="${path(inset(dedans, Math.max(1.4, 1.9 * k)))}" stroke="#fff" stroke-opacity=".28" stroke-width="${fin}"/><g transform="${onto(dedans, l, h)}"><circle cx="${sh(l / 2)}" cy="${sh(h - 5.2)}" r="1.15" fill="#8d9396" stroke="#3f4447" stroke-width=".3"/><circle cx="${sh(l / 2)}" cy="${sh(h - 5.2)}" r=".5" fill="#4a4e51"/></g>`; }
       s += '</g>'; }
     // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
