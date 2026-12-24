@@ -10,7 +10,8 @@ const EMPTY = () => ({ v: 1, libre: {}, meubles: [], projets: [], journal: [] })
 /* ---------- Données ---------- */
 let L = load(KEY, null), S;
 // données illisibles : on en garde une copie, et la version en ligne reprend la main
-if (L && !C.valid(L.data)) { try { localStorage.setItem('boule-secours', localStorage.getItem(KEY)); } catch {} L = null; }
+const lisible = d => { try { return C.valid(d) && !!C.tidy(d); } catch { return false; } };
+if (L && !lisible(L.data)) { try { localStorage.setItem('boule-secours', localStorage.getItem(KEY)); } catch {} L = null; }
 if (!L) L = { data: window.SEED ? copy(window.SEED) : EMPTY(), rev: 0, dirty: !!window.SEED };
 S = L.data = C.tidy(L.data);
 const META = n => document.querySelector(`meta[name="${n}"]`)?.content || '', API_URL = META('sauvegarde'), VERSION = META('version');
@@ -55,22 +56,22 @@ function migrate() { const n = S.maj || 0; if (n >= FIXES.length || !hasData()) 
 
 /* ---------- Sauvegarde Cloudflare ---------- */
 let timer, busy = false, weak = false;
-const api = async (method, body, path = '/api/etat') => { const r = await fetch(srv.url + path, { method, signal: AbortSignal.timeout?.(20000), headers: { Authorization: 'Bearer ' + encodeURIComponent(srv.mdp), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
-  const j = await r.json().catch(() => ({})); if (!r.ok && r.status !== 409) { if (r.status === 401 || r.status === 429) srv.bad = true; throw new Error(r.status === 401 ? 'Mot de passe refusé' : j.erreur || 'Erreur ' + r.status); } return { code: r.status, ...j }; };
+const api = async (method, body, path = '/api/etat', ou = srv) => { const r = await fetch(ou.url + path, { method, signal: AbortSignal.timeout?.(20000), headers: { Authorization: 'Bearer ' + encodeURIComponent(ou.mdp), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); if (!r.ok && r.status !== 409) { if (r.status === 401 || r.status === 429) ou.bad = true; throw new Error(r.status === 401 ? 'Mot de passe refusé' : j.erreur || 'Erreur ' + r.status); } return { code: r.status, ...j }; };
 function push() { if (!srv) return; status = 'À enregistrer'; clearTimeout(timer); timer = setTimeout(sync, 700); warn(); }
 async function sync(first) {
-  if (!srv || busy || srv.bad && first !== true) return; busy = true; delete srv.bad; let again = false;
+  if (!srv || busy || srv.bad && first !== true) return; const ici = srv, parti = () => srv !== ici; busy = true; delete ici.bad; let again = false;
   try {
-    const r = await api('GET'); weak = !!r.faible;
-    if (r.data && !C.valid(r.data)) throw new Error('Données du serveur illisibles');
+    const r = await api('GET', null, undefined, ici); if (parti()) { busy = false; return sync(); } weak = !!r.faible;   // déconnecté, ou reconnecté ailleurs, pendant l'échange
+    if (r.data && !lisible(r.data)) throw new Error('Données du serveur illisibles');
     if (!r.rev || (r.rev === L.rev && L.dirty)) {
-      const sent = JSON.stringify(S), w = await api('PUT', { rev: r.rev || 0, data: S });
+      const sent = JSON.stringify(S), w = await api('PUT', { rev: r.rev || 0, data: S }, undefined, ici);
       if (w.code === 409) again = true; else { L.rev = w.rev; L.dirty = JSON.stringify(S) !== sent; again = L.dirty; keep(KEY, L); }
     } else if (r.rev !== L.rev) {
       if (!L.dirty || (first && !hasData())) take(r); else { busy = false; return conflict(r); }
     }
     status = 'Enregistré en ligne';
-  } catch (e) { status = navigator.onLine === false ? 'Hors connexion, à enregistrer' : e.name === 'TypeError' || e.name === 'TimeoutError' || e.name === 'AbortError' ? 'Serveur injoignable' : e.message; if (first === true) { busy = false; throw new Error(status); } if (L.dirty && !srv.bad) { clearTimeout(timer); timer = setTimeout(sync, 30000); } }
+  } catch (e) { if (parti()) { busy = false; return sync(); } status = navigator.onLine === false ? 'Hors connexion, à enregistrer' : e.name === 'TypeError' || e.name === 'TimeoutError' || e.name === 'AbortError' ? 'Serveur injoignable' : e.message; if (first === true) { busy = false; throw new Error(status); } if (L.dirty && !ici.bad) { clearTimeout(timer); timer = setTimeout(sync, 30000); } }
   busy = false; if (again) push(); else if (status === 'Enregistré en ligne') migrate(); const s = $('#sync'); if (s) s.textContent = status; warn();
 }
 // Point orange sur les réglages quand rien n'est sauvegardé en ligne
@@ -273,7 +274,7 @@ const newProject = i => ({ id: uid('p'), nom: freeName(C.TYPES[i.type]), plan: c
 const tubeLack = l => { const o = {}; for (const i in l) { const p = C.parse(i); if (p.fam === 't' && !p.v) o[p.len] = l[i]; } return o; };
 function vProjet(p) {
   const st = C.projectState(S, p.id), n = C.sum(st.lack), ids = C.sorted(Object.keys(st.lack)), miss0 = Object.keys(st.lack0);
-  const pip = (i, ko) => { const q = C.parse(i); return q.fam === 't' ? `<span class="${ko ? 'ko' : ''}" style="height:${Math.round(q.len / 750 * 105)}px">${q.v ? slots(q.len, 1) : ''}</span>` : q.fam === 'p' ? `<span class="${ko ? 'ko' : ''}" style="width:${Math.round(q.b * .55)}px;height:${Math.round(q.a * .55)}px;background:${C.tint(q.col)?.[0]};box-shadow:${ko ? 'none' : 'inset 0 0 0 1px rgba(23,24,26,.2)'}"></span>` : i === 's|connecteur' && !ko ? '<span class="cn"></span>' : /^s.pied/.test(i) && !ko ? `<span class="pd${i === 's|pied' ? '' : ' angle'}"></span>` : /^s.(roulette|pot|fixation|mecanisme)/.test(i) && !ko ? ICON[i.slice(2)] : `<span class="bl ${ko ? 'ko' : ''}"></span>`; };
+  const pip = (i, ko) => { const q = C.parse(i); return q.fam === 't' ? `<span class="${ko ? 'ko' : ''}" style="height:${Math.round(q.len / 750 * 105)}px">${q.v ? slots(q.len, 1) : ''}</span>` : q.fam === 'p' ? `<span class="${ko ? 'ko' : ''}" style="width:${Math.round(q.b * .55)}px;height:${Math.round(q.a * .55)}px;background:${C.tint(q.col)?.[0]};box-shadow:${ko ? 'none' : 'inset 0 0 0 1px rgba(23,24,26,.2)'}"></span>` : i === 's|connecteur' && !ko ? '<span class="cn"></span>' : /^s.pied/.test(i) && !ko ? `<span class="pd${i === 's|pied' ? '' : ' angle'}"></span>` : /^s.(roulette|pot|fixation|mecanisme|support|connecteur-boule)/.test(i) ? ko ? `<span class="ko-ic">${ICON[i.slice(2)]}</span>` : ICON[i.slice(2)] : `<span class="bl ${ko ? 'ko' : ''}"></span>`; };
   const cand = S.meubles.map(m => ({ m, g: miss0.map(i => [i, Math.min(m.parts[i] || 0, st.lack0[i])]).filter(x => x[1]) })).filter(x => x.g.length || (p.demonte || []).includes(x.m.id)).filter(x => (p.demonte || []).includes(x.m.id) || !st.pris.has(x.m.id)).sort((a, b) => b.g.reduce((s, x) => s + x[1], 0) - a.g.reduce((s, x) => s + x[1], 0)).slice(0, 8);
   const ok = C.clean(C.sorted(Object.keys(st.need)).reduce((o, i) => (o[i] = st.need[i] - (st.lack[i] || 0), o), {})), k = S.projets.indexOf(p);
   return `<div class="duo projet"><div class="g"><button class="link" data-a="p" data-v="" style="margin-top:-12px">‹ Projets</button><h1>${esc(p.nom)}</h1>${p.plan ? `<div class="soft" style="margin-top:4px">${dimTxt(p.plan)}</div>${avecPortes(p.id, p.plan, 350, 240, { lack: tubeLack(st.lack), feet: feet(st.need) })}` : ''}
@@ -370,7 +371,7 @@ function close() { U.picking = null; $('#sheet').hidden = true; pose($('#sheet')
 let tt; function toast(m, act, ms) { const t = $('#toast'); t.innerHTML = `<span>${esc(m)}</span>${act ? '<button data-a="undo">Annuler</button>' : ''}`; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, ms || (act ? 7000 : 4000)); }
 const clip = async (txt, msg) => { try { await navigator.clipboard.writeText(txt); toast(msg); } catch { sheet(`<h2>À copier</h2><textarea style="width:100%;height:240px;font-size:16px" readonly>${esc(txt)}</textarea>`); } };
 const steps = { qty: () => ({ get: () => U.qty, set: n => U.qty = Math.max(1, n) }), sheetQty: () => ({ get: () => U.sheetQty, set: n => U.sheetQty = n }), ed: id => ({ get: () => U.ed.parts[id], set: n => U.ed.parts[id] = n }), cher: id => ({ get: () => S.cherche?.[id] || 0, set: n => { const o = { ...S.cherche }; n ? o[id] = n : delete o[id]; S.cherche = o; undo = null; save(); render(); } }) };
-const bump = (el, d) => { const s = steps[el.dataset.k](el.dataset.v); s.set(Math.max(0, s.get() + d)); el.parentNode.querySelector('input').value = s.get(); };
+const bump = (el, d) => { const s = steps[el.dataset.k](el.dataset.v); s.set(Math.min(9999, Math.max(0, s.get() + d))); el.parentNode.querySelector('input').value = s.get(); };
 const holdName = () => { const n = $('#edname'); if (n && U.ed) { U.ed.nom = n.value; const c = $('#edstock'); if (c) U.ed.stock = c.checked; } const b = $('#bname'); if (b && U.build) U.build.nom = b.value; };
 // Les meubles de l'inventaire de départ (m1 à m15) gardent leur liste ; ceux montés depuis l'app suivent leur dessin
 const suit = m => m && m.plan && !/^m\d{1,2}$/.test(m.id);
@@ -490,16 +491,16 @@ const A = {
   tadd: () => { const id = pickId(), t = U.tray.find(r => r.id === id); t ? t.n += U.qty : U.tray.unshift({ id, n: U.qty }); U.qty = 1; holdTray(); render(); toast(`${C.name(id)} ajouté à la liste`, '', 1600); },
   tdel: v => { U.tray.splice(+v, 1); holdTray(); render(); },
   ranger: () => { const t = U.tray, n = t.reduce((a, r) => a + r.n, 0); U.tray = []; holdTray(); change(`${pl(n, 'pièce')} rangée${n > 1 ? 's' : ''} dans le stock`, () => { const x = C.recu(S, t); S.libre = x.libre; if (S.cherche) S.cherche = x.cherche; }); },
-  import: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (!C.valid(d)) throw 0; U.imp = C.tidy(d); sheet(`<h2>Importer cet inventaire ?</h2><p>${pl(C.sum(d.libre), 'pièce')} en stock, ${pl(d.meubles.length, 'meuble')} et ${pl(d.projets.length, 'projet')}.${hasData() ? ' Ils remplaceront ce qu’il y a dans l’app.' : ''}</p><button class="btn big dark" data-a="impok">Importer</button>`); } catch { toast('Ce fichier n’est pas un inventaire de l’app.'); } }; i.click(); },
+  import: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (!lisible(d)) throw 0; U.imp = C.tidy(d); sheet(`<h2>Importer cet inventaire ?</h2><p>${pl(C.sum(d.libre), 'pièce')} en stock, ${pl(d.meubles.length, 'meuble')} et ${pl(d.projets.length, 'projet')}.${hasData() ? ' Ils remplaceront ce qu’il y a dans l’app.' : ''}</p><button class="btn big dark" data-a="impok">Importer</button>`); } catch { toast('Ce fichier n’est pas un inventaire de l’app.'); } }; i.click(); },
   impok: () => { close(); U.p = null; change('Inventaire importé', () => { S = U.imp; U.m = firstM(); }); if (!srv) migrate(); },
   export: () => { const t = JSON.stringify(S, null, 1); if (window.PREVIEW) return clip(t, 'Données copiées'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); const d = new Date(); a.download = `usmplus-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`; a.click(); },
   login: async (_, e) => { const url = $('#surl').value.trim().replace(/\/+$/, ''), mdp = $('#spass').value; if (!/^https:\/\//.test(url) && !/^http:\/\/localhost/.test(url)) return toast('L’adresse doit commencer par https://'); e.disabled = true; srv = { url, mdp };
-    try { await sync(true); keep(CFG, srv); if (!U.conf) { close(); toast('Connecté'); } } catch (x) { srv = null; e.disabled = false; toast(x.message); } },
+    try { while (busy) await new Promise(r => setTimeout(r, 100)); await sync(true); keep(CFG, srv); if (!U.conf) { close(); toast('Connecté'); } } catch (x) { srv = null; e.disabled = false; toast(x.message); } },
   versions: async (_, e) => { e.disabled = true; try { const l = (await api('GET', null, '/api/versions')).versions.map(v => ({ ...v, d: new Date(v.date.replace(' ', 'T') + 'Z') })), days = new Set(), far = l.filter((v, i) => { const k = v.d.toDateString(), first = !days.has(k); days.add(k); return i && (first || i < 16); });
     sheet(`<h2>Revenir en arrière</h2><p class="soft">Choisis une version de ton inventaire. Rien n’est changé avant que tu confirmes.</p>${far.map(v => `<button class="edit" style="border:0;border-bottom:1px solid var(--line);background:none;text-align:left;width:100%;min-height:50px" data-a="vsee" data-v="${+v.rev}"><b>${v.d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</b><span>${v.d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span></button>`).join('') || '<p>Pas encore d’ancienne version.</p>'}`); } catch (x) { e.disabled = false; toast(x.message === 'Introuvable' ? 'Le serveur n’est pas encore à jour, réessaie dans quelques minutes.' : 'Impossible de lire les versions pour le moment.'); } },
-  vsee: async (v, e) => { e.disabled = true; try { const r = await api('GET', null, '/api/etat?rev=' + +v); if (!C.valid(r.data)) throw 0; const d = C.tidy(r.data); U.imp = d; const all = x => C.sum(x.libre) + x.meubles.reduce((a, m) => a + C.sum(m.parts), 0);
+  vsee: async (v, e) => { e.disabled = true; try { const r = await api('GET', null, '/api/etat?rev=' + +v); if (!lisible(r.data)) throw 0; const d = C.tidy(r.data); U.imp = d; const all = x => C.sum(x.libre) + x.meubles.reduce((a, m) => a + C.sum(m.parts), 0);
     sheet(`<h2>Reprendre cette version ?</h2><p>Elle contient ${pl(all(d), 'pièce')}, ${pl(d.meubles.length, 'meuble')} et ${pl(d.projets.length, 'projet')}. Aujourd’hui : ${pl(all(S), 'pièce')}, ${pl(S.meubles.length, 'meuble')} et ${pl(S.projets.length, 'projet')}.</p><button class="btn big dark" data-a="vback">Reprendre cette version</button><small style="display:block;margin-top:10px">La version actuelle reste dans la liste, tu pourras y revenir.</small>`); } catch { e.disabled = false; toast('Impossible de lire cette version.'); } },
-  vback: () => { close(); U.p = null; const maj = S.maj; change('Ancienne version reprise', () => { S = U.imp; S.maj = maj; U.m = firstM(); }); },
+  vback: () => { close(); U.p = null; change('Ancienne version reprise', () => { S = U.imp; U.m = firstM(); }); if (!srv) migrate(); },
   logout: () => { srv = null; try { localStorage.removeItem(CFG); } catch {} sSettings(); }, syncnow: () => { delete srv.bad; return sync(); },
   'keep-here': () => { L.rev = U.conf.rev; U.conf = null; keep(CFG, srv); L.dirty = true; close(); save(); }, 'keep-there': () => { const r = U.conf; U.conf = null; keep(CFG, srv); close(); take(r); render(); },
 };
@@ -513,20 +514,22 @@ function tapTube(x, y) {
     if (!off && C.edges(P).size < 2) return; holdName(); P.hide = off ? P.hide.filter(h => h !== k) : [...P.hide, k]; render(); return toast(`Tube ${len} mm ${off ? 'remis' : 'enlevé'}`, 0, 1800); } }
 const repick = () => U.picking && sheetOpen() ? A.edadd(U.picking) : render();
 document.addEventListener('click', e => {
-  if (e.target.id === 'sheet' && !U.conf) return close();
+  if (e.target.id === 'sheet' && !U.conf) return retour() || close();
   if (U.build && e.target.closest('[data-tubes]')) return tapTube(e.clientX, e.clientY);
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
   if (a === 'undo') $('#toast').hidden = true;
   if (a === 'tab' && U.build) { U.next = b.dataset.v; holdName(); return sheet(`<h2>Quitter le dessin ?</h2><p>Ce que tu as dessiné ne sera pas gardé.</p><button class="btn big dark" data-a="leave">Quitter sans enregistrer</button>`); }
-  holdName(); if (a === 'close') { U.picking = null; U.conf = null; } 
+  holdName(); if (a === 'close') { if (retour()) return; U.conf = null; }
   // la fiche ouverte peut parler d'un meuble supprimé ou d'un projet modifié sur un autre appareil
   try { const p = A[a](b.dataset.v, b); p?.catch?.(gone); } catch (x) { gone(x); }
 });
+// Le choix d'une pièce est ouvert par-dessus une liste en cours de modification : le fermer y revient, sans perdre ce qui est déjà changé
+function retour() { const v = U.picking; U.picking = null; if (!v || v === 'c' || !U.ed) return false; sParts(v === 'm' ? 'Modifier le meuble' : 'Pièces du projet', v); return true; }
 function gone(x) { console.warn(x); close(); U.build = null; render(); toast('Ça vient de changer sur un autre appareil. Réessaie.'); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen() && !U.conf) close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen() && !U.conf) retour() || close(); });
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
-  if (d.q) { const s = steps[d.q](d.v); s.set(Math.max(0, Math.round(+t.value) || 0)); t.value = s.get(); }
+  if (d.q) { const s = steps[d.q](d.v); s.set(Math.min(9999, Math.max(0, Math.round(+t.value) || 0))); t.value = s.get(); }
   else if (d.b) { holdName(); const P = U.build.plan; d.b === 'D' ? P.D = +t.value : P[d.b][+d.i] = +t.value; trim(P); render(); }
   else if (d.c === 'keep') { U.keep = t.checked; render(); } else if (d.c === 'prio') U.prio = t.checked; else if (d.c === 'maxi') { U.maxi[d.i] = +t.value || 0; render(); } else if (d.c === 'idem') { U.dem = t.value; render(); } else if (d.c === 'trou') { const p = U.pick; p.trou = t.checked; if (p.trou && !C.FENDUS.includes(p.len)) p.len = 750; repick(); }
 });
@@ -536,6 +539,8 @@ document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preven
 document.addEventListener('dblclick', e => e.preventDefault());
 document.addEventListener('visibilitychange', () => { if (srv && (!document.hidden || L.dirty)) sync(); });
 addEventListener('online', () => sync());
+addEventListener('storage', e => { if (e.key !== KEY || !e.newValue) return; const n = load(KEY, null); if (!n || !lisible(n.data)) return; if (JSON.stringify(n.data) === JSON.stringify(S)) { L.rev = n.rev; L.dirty = n.dirty; return; }
+  S = C.tidy(n.data); L = { data: S, rev: n.rev, dirty: n.dirty }; undo = null; $('#toast').hidden = true; if (!U.build && !sheetOpen()) render(); else U.stale = true; });
 render(); if (srv) sync(); else migrate();
 if ('serviceWorker' in navigator && !window.PREVIEW && location.protocol === 'https:') {
   // Nouvelle version : l'app se recharge toute seule, sauf si tu es en train de saisir quelque chose

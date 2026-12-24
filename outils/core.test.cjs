@@ -236,3 +236,10 @@ test('mécanisme de porte abattante : il tient à tous les angles, et n\'appara�
   const p = v => ({ cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'f:0:0': v } }), svg = (v, o) => C.draw(p(v), { w: 300, h: 300, ouvert: { 'f:0:0': o } }).svg.split('#u-bras').length;
   assert.equal(svg('Blanc|porte', 0), 1); assert.ok(svg('Blanc|porte', .5) > 1); assert.ok(!/NaN|undefined/.test(C.draw(p('Blanc|porte'), { w: 300, h: 300, ouvert: { 'f:0:0': .01 } }).svg));
   assert.equal(svg('Verre|porte', 1), 1); assert.equal(svg('Blanc|coulissante', 1), 1); });
+
+test('données abîmées : refusées ou nettoyées, jamais de panne', () => {
+  const d = x => ({ v: 1, libre: {}, meubles: [], projets: [], ...x }), plan = { cols: [75], rows: [35], D: 35 };
+  for (const x of [{ meubles: [null] }, { projets: [3] }, { projets: [{ fixe: { 't|750|': 'x' } }] }, { projets: [{ fixe: 3 }] }]) assert.ok(!C.valid(d(x)), JSON.stringify(x));
+  for (const x of [{ projets: [{ demonte: 'abc' }] }, { projets: [{ demonte: {} }] }, { projets: [{ plan: { ...plan, hide: 'x' } }] }]) { const b = d(x); assert.ok(C.valid(b)); const t = C.tidy(b); assert.doesNotThrow(() => C.manques(t)); if (t.projets[0].plan) C.draw(t.projets[0].plan, { w: 100, h: 100 }); }
+  const p = { ...plan, off: {}, hide: [], faces: {} }; assert.ok(!C.faceOk(p, 'h:0:0', 'diagonal', 'Blanc')); assert.ok(!C.faceOk(p, 'v:0:0', 'plateau', 'Blanc')); assert.ok(C.faceOk(p, 'v:0:0', 'intérieur', 'Blanc'));
+});
