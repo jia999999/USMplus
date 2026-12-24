@@ -112,17 +112,36 @@ const Core = (() => {
   const tringles = pl => [...new Set(pl.tringles || [])].map(k => k.split(':').map(Number)).filter(([c, r]) => tringleOk(pl, c, r));
   // Pots de fleur : plan.pots = { 'colonne:niveau:trou': couleur }, dans les trous d'un panneau plante posé à plat. Sans ce panneau, ils ne
   // comptent plus. Le pot descend de 15,5 cm sous le panneau : 17,5 de haut en dessous (donc jamais sur le panneau du sol), et pas de plateau dans le passage
-  const POTS = { terracotta: ['#b9683f', '#d08a62', '#7c4022'], basalte: ['#a3a09b', '#bdbab5', '#6b6965'] };
+  const POTS = { terracotta: ['#bb7a51', '#d9a57e', '#744326'], basalte: ['#989591', '#bfbcb7', '#5d5b58'] };
   const potOk = (pl, c, y) => { const h = pl.rows[y - 1] || 0; return y > 0 && h >= 17.5 && c < pl.cols.length && (!cells(pl).some(q => q[0] === c && q[1] === y - 1) || ![0, 1, 2].some(n => (pl.faces || {})[`p:${c}:${y - 1}:${n}`] && h - hauteurPlateau(h, n) < 16)); };
   const potsDe = pl => { const vus = new Set(usedFaces(pl)); return Object.entries(pl.pots || {}).map(([i, col]) => [...i.split(':').map(Number), col]).filter(([c, y, n, col]) => POTS[col] && vus.has(`h:${c}:${y}`) && /\|plante$/.test(pl.faces[`h:${c}:${y}`]) && potOk(pl, c, y) && n < pots(pl.cols[c], pl.D).length); };
-  // Le pot, d'après photo et cotes USM : 22 cm en haut, 13,3 en bas, 20 de haut, large rebord posé sur une bague noire. rond(r, h) : cercle de
-  // rayon r à la hauteur h (0 = le panneau), à l'écran. « bas » : ce qui pend sous le panneau ; « haut » : le rebord et le substrat
-  const dessinPot = (rond, col, partie) => { const [base, clair, fonce] = POTS[col], n2 = x => Math.round(x * 100) / 100, pt = p => n2(p[0]) + ' ' + n2(p[1]), plein = (l, f) => `<path d="M${l.map(pt).join('L')}Z" fill="${f}"/>`;
-    const ton = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
-    // flanc : seules les facettes tournées vers nous, claires à gauche, sombres à droite
-    const flanc = (A, B) => A.map((a, i) => { const j = (i + 1) % A.length, b = A[j], c = B[j], d = B[i]; if ((b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0]) >= 0) return ''; const u = Math.cos((i + .5) / A.length * 2 * Math.PI), t = u < -.35 ? [clair, base, (u + 1) / .65 * .5 + .15] : [ton(clair, base, .65), fonce, Math.max(0, (u + .35) / 1.35) * .95], f = ton(...t);
-      return `<path d="M${[a, b, c, d].map(pt).join('L')}Z" fill="${f}" stroke="${f}" stroke-width=".5"/>`; }).join('');
-    return partie === 'bas' ? plein(rond(6.65, -15.5), fonce) + flanc(rond(9.5, -.2), rond(6.65, -15.5)) : plein(rond(10.7, 0), '#17181a') + flanc(rond(11, 4.5), rond(10.3, .4)) + plein(rond(11, 4.5), clair) + plein(rond(10, 4.5), fonce) + plein(rond(9.5, 4.2), '#3b332c'); };
+  // Le pot, d'après photo et cotes USM : argile mate striée, 22 cm en haut, 13,3 en bas, 20 de haut, large rebord posé sur une bague noire.
+  // rond(r, h) : cercle de rayon r à la hauteur h (0 = le panneau), à l'écran, en partant de la droite puis par l'avant. « bas » : ce qui pend
+  // sous le panneau ; « haut » : le rebord et le substrat (« seul » : sans la bague ni l'ombre). s : pixels par cm
+  const potDefs = '<linearGradient id="u-pot" x1="0" y1="0" x2="1" y2="0">' + [[0, '#000', .3], [.07, '#000', .1], [.2, '#fff', .1], [.33, '#fff', .2], [.5, '#fff', .04], [.68, '#000', .08], [.88, '#000', .28], [1, '#000', .46]].map(([o, c, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('') + '</linearGradient><linearGradient id="u-potv" x1="0" y1="0" x2="0" y2="1"><stop offset=".12" stop-color="#000" stop-opacity=".42"/><stop offset=".42" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".12"/></linearGradient>';
+  const n2 = x => Math.round(x * 100) / 100, trace = l => 'M' + l.map(p => n2(p[0]) + ' ' + n2(p[1])).join('L');
+  const dessinPot = (rond, col, partie, s) => { const [base, clair, fonce] = POTS[col], N = rond(1, 0).length, av = l => l.slice(0, N / 2 + 1), ar = l => [...l.slice(N / 2), l[0]], plein = (l, f, o) => `<path d="${trace(l)}Z" fill="${f}"${o ? ` fill-opacity="${o}"` : ''}/>`, trait = (l, c, o, w) => `<path d="${trace(l)}" stroke="${c}" stroke-opacity="${o}" stroke-width="${n2(w * s)}" stroke-linecap="round"/>`;
+    const corps = l => plein(l, base) + plein(l, 'url(#u-pot)'), fin = s > 1.1;
+    // stries du tournage : fines, un peu ondulées, jamais d'un bord à l'autre
+    const strie = (ray, h, a, b, c, o, w = .28) => { const A = av(rond(ray, h)), B = av(rond(ray, h - .55)), n = A.length - 1, l = []; for (let i = Math.round(a * n); i <= Math.round(b * n); i++) { const m = .5 + .5 * Math.sin(i * .42 + h * 2); l.push([A[i][0], A[i][1] * (1 - m) + B[i][1] * m]); } return trait(l, c, o, w); };
+    if (partie === 'bas') { const l = [...ar(rond(9.6, -.1)), ...av(rond(6.8, -15.2)).slice(0, 1), ...av(rond(6.68, -15.6)), ...av(rond(6.8, -15.2)).slice(-1)], ry = h => 9.6 + (h + .1) * .179;
+      return corps(l) + (fin ? [[-3.2, .1, .6, clair, .3], [-4.6, .35, .94, fonce, .22], [-6.1, .06, .5, fonce, .16], [-7.2, .3, .88, clair, .26], [-8.9, .12, .7, fonce, .2], [-10.1, .45, .93, clair, .2], [-11.6, .1, .55, clair, .26], [-12.9, .3, .9, fonce, .22]].map(([h, a, b, c, o]) => strie(ry(h), h, a, b, c, o)).join('') : '') + plein(l, 'url(#u-potv)'); }
+    // ombre douce sur la tôle, puis la bague
+    const ombre = [1.5, .9, .4].map(d => plein(rond(10.6 + d, 0).map(q => [q[0] + .5 * s, q[1] + .25 * s]), '#000', .1)).join('');
+    const bord = [...ar(rond(11, 4.2)), ...av(rond(10.45, .35))], dedans = rond(9.95, 4.45), sol = rond(9.75, 2.9).map((q, i) => [q[0], Math.min(q[1], dedans[i][1])]);
+    const grains = fin ? Array.from({ length: 34 }, (_, i) => { const a = i * 2.399963, d = 8.9 * Math.sqrt((i + .6) / 34), k = ((a / (2 * Math.PI)) % 1) * N, q = rond(d, 2.9)[Math.floor(k) % N], g = ['#8b8175', '#6e655b', '#a79d8f', '#594f46'][i % 4], R = dedans[0][0] - dedans[N / 2][0], H = dedans[N / 4][1] - dedans[3 * N / 4][1], X = (dedans[0][0] + dedans[N / 2][0]) / 2, Y = (dedans[N / 4][1] + dedans[3 * N / 4][1]) / 2;
+      if (((q[0] - X) / R) ** 2 + ((q[1] - Y) / H) ** 2 > .185) return ''; return `<ellipse cx="${n2(q[0])}" cy="${n2(q[1])}" rx="${n2((.55 + i % 3 * .14) * s)}" ry="${n2((.36 + i % 2 * .1) * s)}" fill="${g}"/>`; }).join('') : '';
+    return (partie === 'seul' ? '' : ombre + plein(rond(10.75, .05), '#141516')) + corps(bord) + (fin ? strie(10.85, 3, .08, .62, clair, .32) + strie(10.75, 2, .4, .93, fonce, .24) + strie(10.6, 1.3, .1, .5, fonce, .18) : '')
+      + plein(rond(11, 4.35), clair) + plein(rond(11, 4.35), 'url(#u-pot)') + (fin ? trait(av(rond(10.95, 4.2)), '#fff', .22, .22) : '') + plein(dedans, fonce) + plein(dedans, '#000', .35) + plein(sol, '#4b423a') + grains + trait(ar(rond(9.95, 4.45)), '#000', .3, .3); };
+  // Plantes, dessinées à partir du milieu du substrat : 0 langue de belle-mère, 1 grandes feuilles, 2 échevéria. e : taille (1 = 22 cm de haut)
+  const plante = (x, y, s, type, e) => { const z = s * e, veg = (b, t, w, f, c1, c2, nerv, bord) => { const B = [x + b[0] * z, y - b[1] * z], T = [x + t[0] * z, y - t[1] * z], M = [(B[0] + T[0]) / 2 + f[0] * z, (B[1] + T[1]) / 2 - f[1] * z], l = Math.hypot(T[0] - B[0], T[1] - B[1]) || 1, n = [-(T[1] - B[1]) / l * w * z, (T[0] - B[0]) / l * w * z], q = (a, c) => `${n2(a)} ${n2(c)}`;
+      const G = [M[0] - n[0], M[1] - n[1]], D = [M[0] + n[0], M[1] + n[1]], axe = `Q${q(...M)} ${q(...B)}Z`, tour = `M${q(...B)}Q${q(...G)} ${q(...T)}Q${q(...D)} ${q(...B)}Z`;
+      return `<path d="${tour}" fill="${c2}"${bord ? ` stroke="${bord}" stroke-width="${n2(.3 * z)}" stroke-linejoin="round"` : ''}/><path d="M${q(...B)}Q${q(...G)} ${q(...T)}${axe}" fill="${c1}"/>` + (nerv && s > .8 ? `<path d="M${q(...B)}Q${q(...M)} ${q(...T)}" stroke="${nerv}" stroke-opacity=".75" stroke-width="${n2(.16 * z)}"/>` : ''); };
+    if (type === 0) return [[-3.4, 1, -7.5, 13], [3.2, 1, 7.8, 14.5], [-1.8, 1.4, -4.2, 19], [2, 1.4, 4.4, 20.5], [0, 1.6, .6, 22], [-2.8, 0, -5.6, 9.5], [2.6, 0, 5.8, 10.5], [-1.2, 0, -1.9, 15.5], [1.2, -.3, 2, 13]].map(([a, b, c, d], i) => veg([a, b], [c, d], 1.75, [(c < 0 ? 1 : -1) * .5, 0], i < 5 ? '#4b7450' : '#5f8a5c', i < 5 ? '#2f5238' : '#3d6844', '', '#b7bd6e')).join('');
+    if (type === 1) { const tige = (a, b) => `<path d="M${n2(x)} ${n2(y)}Q${n2(x + a * .35 * z)} ${n2(y - b * .8 * z)} ${n2(x + a * z)} ${n2(y - b * z)}" stroke="#4d7a3c" stroke-width="${n2(.4 * z)}"/>`;
+      return [[-2, 11, -10, 20, 3.4, -1, 2.5, 0], [2, 11, 9, 21, 3.4, 1, 2.5, 0], [0, 12, 1, 22, 3.6, 1.6, 1, 0], [-3, 8, -14.5, 12, 3.4, -.5, 5, 1], [3, 8, 14.5, 12.5, 3.4, .5, 5, 1], [-1.4, 8.5, -7.5, 15.5, 3.5, -1.2, 2.6, 1], [1.6, 8.5, 8, 15, 3.5, 1.2, 2.6, 1], [-2.6, 5, -13, 4.5, 3.1, 0, 5, 2], [2.8, 5, 13, 4, 3.1, 0, 5, 2], [-.6, 5, -5.5, 5.5, 3, -.6, 4.4, 2], [1, 5, 5.5, 5, 3, .8, 4.4, 2]]
+        .map(([a, b, c, d, w, f, g, n]) => tige(a, b) + veg([a, b], [c, d], w, [f, g], ['#4f8544', '#66a052', '#7fb562'][n], ['#2f5c33', '#427a3d', '#57924a'][n], '#cfe3a6')).join(''); }
+    return [[9, 0, 10.2, 7.5, 2.5, 0], [7, .55, 7.6, 9.6, 2.3, 1], [5, .3, 4.6, 11, 1.9, 2]].map(([nb, dec, ray, h, w, n]) => Array.from({ length: nb }, (_, i) => (i + dec) / nb * 2 * Math.PI).sort((a, b) => Math.sin(b) - Math.sin(a)).map(a => { const u = Math.cos(a), v = Math.sin(a); return veg([u * 1.5, 1.4 + n], [u * ray, h + v * (3.4 - n * .5) - 1], w, [u * 1.3, -1.6], ['#8f9db0', '#a8a9bd', '#c4aebf'][n], ['#6a7a91', '#8788a2', '#a78fa6'][n], '', '#d99aa8'); }).join('')).join(''); };
   function calc(pl) {
     const o = {}, inc = (k, n = 1) => { if (n) o[k] = (o[k] || 0) + n; };
     const nodes = joints(pl), low = [...nodes].filter(n => n.split(':')[1] === '0');
@@ -156,12 +175,13 @@ const Core = (() => {
   const DEFS = '<defs>' + grad('u-haut', 1, .5, [0, '#fff', .28], [.6, '#fff', 0], [1, INK, .03]) + grad('u-face', .3, 1, [0, '#fff', .12], [.5, '#fff', 0], [1, INK, .035]) + grad('u-cote', 0, 1, [0, INK, .13], [1, INK, .19])
     + grad('u-fond', 0, 1, [0, INK, .26], [.4, INK, .15], [1, INK, .1]) + grad('u-gauche', 1, 0, [0, INK, .09], [1, INK, .22]) + grad('u-bas', 0, 1, [0, INK, .15], [1, INK, .02])
     // chrome : bande de lumière franche, puis horizon sombre, puis reflet du sol
+    + potDefs
     + grad('u-tube', 0, 1, ...[[0, '#54585b'], [.08, '#8e9295'], [.17, '#d3d5d6'], [.25, '#fff'], [.44, '#fff'], [.5, '#a9acae'], [.58, '#45484b'], [.7, '#4f5254'], [.8, '#8f8e8a'], [.9, '#c0bdb6'], [.96, '#8f8d89'], [1, '#4b4e50']].map(q => [...q, 1]))
     + grad('u-manque', 0, 1, ...[[0, '#8f2a05'], [.1, '#cf4310'], [.25, '#ffb594'], [.4, '#ff9c72'], [.52, '#e04f16'], [.62, '#a93207'], [.75, '#b93a0a'], [.9, '#e2622e'], [1, '#8a2804']].map(q => [...q, 1])) + '</defs>';
   function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na, nl = 0, nb = 0] = [0, 0], pick }) {
     const feet = nf + na + nl + nb, socle = nl + nb ? 7.2 : feet ? 3.9 : 0;   // [pieds, pieds d'angle, roulettes, roulettes à frein]
     const { W, H } = dims(pl), ox1 = pl.D * .37, oy1 = pl.D * .27, q0 = pl.D / (pl.D + 2.2 * Math.max(W, H) + 120);   // q0 : la profondeur rapetisse, comme à l'œil
-    const mesPots = potsDe(pl), tete = mesPots.some(q => q[1] === pl.rows.length) ? 4 : 0;   // un pot posé tout en haut dépasse
+    const mesPots = potsDe(pl), tete = mesPots.some(q => q[1] === pl.rows.length) ? 22 : 0;   // un pot posé tout en haut dépasse, avec sa plante
     const k = Math.min((w - 2 * pad) / (W + ox1), (h - 2 * pad) / (H + oy1 + socle + tete || 1), max), foot = socle * k;
     const ox = ox1 * k, oy = oy1 * k, X = [0], Y = [0], R = n => Math.round(n * 10) / 10;
     pl.cols.forEach(c => X.push(X.at(-1) + c * k)); pl.rows.forEach(r => Y.push(Y.at(-1) - r * k));
@@ -232,10 +252,11 @@ const Core = (() => {
       if (t !== 'f' || !/porte/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
       return q + `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; };
-    // pots d'un panneau, du plus loin au plus proche
-    const potDessin = (c, y, partie) => mesPots.filter(q => q[0] === c && q[1] === y).map(q => [...q, pots(pl.cols[c], pl.D)[q[2]]]).sort((a, b) => a[4][1] - b[4][1]).map(([, , , col, [cx, cy]]) => dessinPot((r, h) => { const l = Y[y] - (h + .32) * k, Q = (u, v) => { const z = 1 - v / pl.D, x = X[c] + u * k; return [x + (ox + (W * k - x) * q0) * z, l - (oy + (H * k + l) * q0) * z]; }, m = Q(cx, cy);
+    // pots d'un panneau, du plus loin au plus proche ; la plante tient dans la hauteur de la case
+    const potDessin = (c, y, partie) => mesPots.filter(q => q[0] === c && q[1] === y).map(q => [...q, pots(pl.cols[c], pl.D)[q[2]]]).sort((a, b) => a[4][1] - b[4][1]).map(([, , n, col, [cx, cy]]) => { const libre = cs.some(q => q[0] === c && q[1] === y) ? pl.rows[y] - 6.5 : 22, rond = (r, h) => { const l = Y[y] - (h + .32) * k, Q = (u, v) => { const z = 1 - v / pl.D, x = X[c] + u * k; return [x + (ox + (W * k - x) * q0) * z, l - (oy + (H * k + l) * q0) * z]; }, m = Q(cx, cy);
       // le pot reste droit : la perspective du meuble le ferait paraître penché. Son trou n'est donc pas percé, il le couvre
-      return Array.from({ length: 44 }, (_, i) => { const a = i / 44 * 2 * Math.PI, e = r * Math.cos(a), f = r * Math.sin(a); return [Q(cx + e, cy)[0] + (Q(cx, cy + f)[0] - m[0]) * .12, Q(cx, cy + f)[1]]; }); }, col, partie)).join('');
+      return Array.from({ length: 44 }, (_, i) => { const a = i / 44 * 2 * Math.PI, e = r * Math.cos(a), f = r * Math.sin(a); return [Q(cx + e, cy)[0] + (Q(cx, cy + f)[0] - m[0]) * .12, Q(cx, cy + f)[1]]; }); }, z = 1 - cy / pl.D, sp = k * (1 - q0 * z), pied = rond(0, 3)[0];
+      return dessinPot(rond, col, partie, sp) + (partie === 'haut' ? plante(pied[0], pied[1], sp, libre < 13 ? 2 : (c + y + n + (n > 2)) % 3, Math.min(1, libre / (libre < 13 ? 13 : 22))) : ''); }).join('');
     // plateau coulissant, d'après photo : tôle à plat avec un retour plié devant, entre deux glissières chromées vissées dans les parois
     const plateau = (c, r) => places(pl.rows[r] || 0).reverse().map(n => { const key = `p:${c}:${r}:${n}`; if (!has[key]) return '';
       const x0 = X[c] + 1 * k, x1 = X[c + 1] - 1 * k, y = Y[r] - hauteurPlateau(pl.rows[r], n) * k, g = 1.3 * k, lip = 3.2 * k, hex = hexOf(key), fd = /avant$/.test(has[key]) ? Math.min(.97, .03 + 34 / pl.D) : .97;
@@ -577,6 +598,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), ...(d.cherche ? { cherche: Object.fromEntries(Object.entries(d.cherche).filter(([i, n]) => i.length < 90 && /^[tpsa]\|./.test(i) && Number.isInteger(n) && n > 0)) } : {}), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { POTS, potOk, potsDe, dessinPot, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { POTS, potOk, potsDe, dessinPot, potDefs, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
