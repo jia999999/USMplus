@@ -92,6 +92,10 @@ const Core = (() => {
   // boules tenues par au moins un tube : une boule sans tube disparaît avec lui
   const noeuds = pl => { const n = new Set(); for (const k of edges(pl).keys()) { const [t, a, b, z] = k.split(':'); if (t === 'w') n.add(`${a}:${b}:${z}`).add(`${+a + 1}:${b}:${z}`); else if (t === 'd') n.add(`${a}:${b}:0`).add(`${a}:${b}:1`); else n.add(`${a}:${b}:${z}`).add(`${a}:${+b + 1}:${z}`); } return n; };
   const joints = pl => { const n = noeuds(pl); for (const k of pl.hide || []) if (k[0] === 's') n.delete(k.slice(2)); return n; };
+  // Tringle de penderie : un tube de la largeur de la case, sans connecteurs, tenu par un support, toujours sous une plaque en métal.
+  // plan.tringles = ['colonne:rangée'] ; sans plaque au-dessus, elle ne compte plus
+  const tringleOk = (pl, c, r) => { const h = (pl.faces || {})[`h:${c}:${r + 1}`]; return (pl.rows[r] || 0) >= 25 && !pl.off?.[`${c}:${r}`] && c < pl.cols.length && !!h && h.split('|')[0] !== VERRE && !/\|plante/.test(h); };
+  const tringles = pl => [...new Set(pl.tringles || [])].map(k => k.split(':').map(Number)).filter(([c, r]) => tringleOk(pl, c, r));
   function calc(pl) {
     const o = {}, inc = (k, n = 1) => { if (n) o[k] = (o[k] || 0) + n; };
     const nodes = joints(pl), low = [...nodes].filter(n => n.split(':')[1] === '0');
@@ -99,6 +103,7 @@ const Core = (() => {
     inc('s|boule', nodes.size); inc('s|connecteur', e.size * 2); inc('s|pied', low.length);
     for (const l of e.values()) inc(`t|${l}|`);
     for (const k of usedFaces(pl)) inc(faceId(pl, k));
+    for (const [c] of tringles(pl)) { inc('s|support-penderie'); inc(`t|${Math.round(pl.cols[c] * 10)}|`); }
     return o;
   }
   const dims = pl => ({ W: pl.cols.reduce((a, b) => a + b, 0), D: pl.D, H: pl.rows.reduce((a, b) => a + b, 0) });
@@ -204,6 +209,11 @@ const Core = (() => {
         + `<path d="${path(top)}" fill="${hex}"/>` + tone(path(top), ['bas'], 1) + `<path d="${path(top)}" stroke="${INK}" stroke-opacity=".28" stroke-width="${fin}"/>`
         + `<path d="${path(av)}" fill="${hex}"/>` + tone(path(av), ['cote'], .55) + `<path d="${path(av)}" stroke="${INK}" stroke-opacity=".5" stroke-width="${fin}"/><path d="M${sh(av[0][0])} ${sh(av[0][1] + .2 * k)}H${sh(av[1][0])}" stroke="#fff" stroke-opacity=".7" stroke-width="${sh(.22 * k)}"/>`
         + rail(x0, x0 + g) + rail(x1 - g, x1); }).join('');
+    // tringle, à mi-profondeur, au bout de deux pattes qui descendent de la plaque
+    const barres = new Set(tringles(pl).map(q => q.join(':'))), tringle = (c, r) => { if (!barres.has(`${c}:${r}`)) return '';
+      const Q = (x, l) => { const b = [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0]; return [(x + b[0]) / 2, (l + b[1]) / 2]; }, y = Y[r + 1], a = X[c] + 1 * k, b = X[c + 1] - 1 * k, g = TW * (1 - q0 / 2), p = Q(a, y + 9 * k), q = Q(b, y + 9 * k), i = .9 * k; p[1] = q[1] = Math.max(p[1], y + 5 * k);   // vue de dessus : la tringle reste visible sous le tube de devant
+      const trait = (dy, w, col, o = 1) => `<path d="M${sh(p[0])} ${sh(p[1] + dy)}H${sh(q[0])}" stroke="${col}" stroke-opacity="${o}" stroke-width="${sh(w)}"/>`, patte = x => { const h = Q(x, y); return `<path d="M${sh(h[0])} ${sh(h[1])}V${sh(p[1] + g * .5)}" stroke="#3f4447" stroke-width="${sh(1.7 * k)}"/><path d="M${sh(h[0])} ${sh(h[1])}V${sh(p[1] + g * .5)}" stroke="#b4b9bb" stroke-width="${sh(1.15 * k)}"/>`; };
+      return patte(a + i) + patte(b - i) + (has[`b:${c}:${r}`] ? trait(g * 1.5, g * .9, INK, .09) : '') + trait(0, g, '#33373a') + trait(-g * .06, g * .72, '#9ea4a7') + trait(-g * .16, g * .26, '#fff', .92) + trait(g * .26, g * .16, '#5d6366'); };
     let s = '';
     const at = new Set(cs.map(q => q.join(':'))), is = (c, r) => at.has(`${c}:${r}`);
     for (const [c, r] of cs) {
@@ -214,7 +224,7 @@ const Core = (() => {
       const out = is(c - 1, r), H1 = ['haut'], C1 = ['cote'], F1 = ['face'];
       // l'intérieur : parois, tubes et boules du fond, tubes qui viennent vers nous, puis la tablette
       s += face(f.fond, ['fond'], op, 1) + (out ? base(f.gauche, ['gauche'], op) : face(f.gauche, ['gauche'], op, 1)) + base(f.bas, ['bas'], op)
-        + L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + B([c, u, 1], [d, u, 1], [c, r, 1], [d, r, 1]) + L(`d:${c}:${r}`, `d:${d}:${r}`) + (out ? L(`d:${c}:${u}`) + face(f.gauche, ['gauche'], op) : '') + (out && is(c - 1, r - 1) && is(c, r - 1) && !has[f.bas] && ![0, 1, 2].some(n => has[`p:${c}:${r - 1}:${n}`]) ? face(`v:${c}:${r - 1}`, ['gauche'], op) : '') + face(f.bas, ['bas'], op) + plateau(c, r)
+        + L(`w:${c}:${u}:1`, `v:${c}:${r}:1`, `v:${d}:${r}:1`, `w:${c}:${r}:1`) + B([c, u, 1], [d, u, 1], [c, r, 1], [d, r, 1]) + L(`d:${c}:${r}`, `d:${d}:${r}`) + (out ? L(`d:${c}:${u}`) + face(f.gauche, ['gauche'], op) : '') + (out && is(c - 1, r - 1) && is(c, r - 1) && !has[f.bas] && ![0, 1, 2].some(n => has[`p:${c}:${r - 1}:${n}`]) ? face(`v:${c}:${r - 1}`, ['gauche'], op) : '') + face(f.bas, ['bas'], op) + tringle(c, r) + plateau(c, r)
         // le côté droit et le dessus, qui cachent l'intérieur
         + base(f.droite, C1) + base(f.haut, H1) + (has[f.droite] ? L(`v:${d}:${r}:1`) : '') + L(`w:${c}:${u}:1`)
         + (has[f.droite] ? B([d, r, 1]) + L(`d:${d}:${r}`) : '') + B([c, u, 1], [d, u, 1]) + L(`d:${c}:${u}`, `d:${d}:${u}`)
@@ -384,7 +394,7 @@ const Core = (() => {
   // Écarts entre la liste de pièces et ce que le dessin demande : [pièce, liste, dessin]. Un tube fendu vaut un tube ; les pieds
   // (l'image suit déjà la liste) et ce qui ne se dessine pas ne comptent pas. « type » : bon nombre de panneaux, mais pas le bon type
   function ecarts(parts, plan) {
-    const r = { nombre: [], type: [] }, L = {}, D = {}, seul = /^a\||^s\|(pied|pied-angle|connecteur-boule|support-penderie)$/;
+    const r = { nombre: [], type: [] }, L = {}, D = {}, seul = /^a\||^s\|(pied|pied-angle|connecteur-boule)$/;
     for (const [o, src] of [[L, parts], [D, calc(plan)]]) for (const i in src) if (src[i] && !seul.test(i)) { const j = i.replace(/^(t\|\d+\|)trou$/, '$1').replace(/\|abîmé$/, '|'); o[j] = (o[j] || 0) + src[i]; }
     const mur = i => i[0] === 'p' && !/\|(porte|plateau|tablette)[^|]*$/.test(i), groupe = i => i.split('|').slice(0, 4).join('|') + '|', tous = sorted([...new Set([...Object.keys(L), ...Object.keys(D)])]);
     for (const i of tous) { if (!mur(i)) { if ((L[i] || 0) !== (D[i] || 0)) r.nombre.push([i, L[i] || 0, D[i] || 0]); continue; }
@@ -505,10 +515,10 @@ const Core = (() => {
   // Nettoie des données venues d'un fichier ou du serveur : rien d'autre que des nombres et des noms attendus dans les dessins
   function tidy(d) {
     const id = s => /^[\w-]{1,40}$/.test(s), num = a => Array.isArray(a) && a.length <= 12 && a.every(n => typeof n === 'number' && n > 0 && n <= 300), face = v => typeof v === 'string' && (COLORS[v.split('|')[0]] || v === VERRE || v === VERRE + '|porte' || v === VERRE + '|tablette') && /^[\p{L} ]+(\|[\p{L} ]*)?$/u.test(v), key = k => /^[a-z]:\d+:\d+(:\d)?$/.test(k);
-    const plan = p => p && num(p.cols) && p.cols.length && num(p.rows) && num([p.D]) ? { ...p, off: Object.fromEntries(Object.entries(p.off || {}).filter(([k]) => /^\d+:\d+$/.test(k))), hide: (p.hide || []).filter(k => typeof k === 'string' && key(k)), faces: Object.fromEntries(Object.entries(p.faces || {}).filter(([k, v]) => key(k) && face(v))) } : null;
+    const plan = p => p && num(p.cols) && p.cols.length && num(p.rows) && num([p.D]) ? { ...p, off: Object.fromEntries(Object.entries(p.off || {}).filter(([k]) => /^\d+:\d+$/.test(k))), hide: (p.hide || []).filter(k => typeof k === 'string' && key(k)), ...(p.tringles ? { tringles: (Array.isArray(p.tringles) ? p.tringles : []).filter(k => typeof k === 'string' && /^\d+:\d+$/.test(k)) } : {}), faces: Object.fromEntries(Object.entries(p.faces || {}).filter(([k, v]) => key(k) && face(v))) } : null;
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { places, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

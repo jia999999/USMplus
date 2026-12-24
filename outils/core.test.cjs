@@ -141,3 +141,11 @@ test('écarts entre liste et dessin', () => {
   assert.deepEqual(e({ [k + 'troué']: 2 }), { nombre: [[k + 'troué', 2, 0]], type: [] });
   assert.deepEqual(e({ 'p|Blanc|35|75|plateau': 1 }).nombre, [['p|Blanc|35|75|plateau', 1, 0]]);
 });
+test('tringle de penderie, sous une plaque seulement', () => {
+  const p = (x = {}) => ({ cols: [75, 35], rows: [35, 66], D: 35, off: {}, hide: [], faces: { 'h:0:2': 'Blanc', 'h:1:2': 'Blanc' }, ...x }), a = C.calc(p()), b = C.calc(p({ tringles: ['0:1'] }));
+  assert.equal(b['s|support-penderie'], 1); assert.equal(b['t|750|'], a['t|750|'] + 1); assert.equal(b['s|connecteur'], a['s|connecteur']);
+  for (const x of [{ faces: {} }, { faces: { 'h:0:2': 'Verre' } }, { off: { '0:1': 1 } }, { rows: [35, 17.5] }, { cols: [] }]) assert.deepEqual(C.tringles(p({ tringles: ['0:1'], ...x })), []);
+  assert.deepEqual(C.suivre({}, p(), p({ tringles: ['1:1'] })), { 's|support-penderie': 1, 't|350|': 1 }); assert.deepEqual(C.suivre({ 's|support-penderie': 1, 't|350|': 9 }, p({ tringles: ['1:1'] }), p()), { 's|support-penderie': -1, 't|350|': -1 });
+  const d = C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p({ tringles: ['0:1', 5, 'x'] }) }] }).projets[0].plan; assert.deepEqual(d.tringles, ['0:1']);
+  const v = C.draw(p({ tringles: ['0:1'] }), { w: 300, h: 200 }).svg; assert.ok(!/NaN|undefined/.test(v)); assert.notEqual(v, C.draw(p(), { w: 300, h: 200 }).svg);
+});
