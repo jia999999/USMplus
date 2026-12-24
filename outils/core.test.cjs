@@ -172,3 +172,12 @@ test('Soft Panel : tailles, places, duo retourné', () => {
   assert.deepEqual(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: { ...pl, faces: { ...pl.faces, 'v:1:0': 'Soft vert|n importe' } } }] }).projets[0].plan.faces, pl.faces); assert.ok(!/NaN|undefined/.test(C.draw(pl, { w: 300, h: 200 }).svg));
   const st = { 's|boule': 60, 's|pied': 20, 's|connecteur': 200, 't|350|': 40, 't|750|': 40, 'p|Noir|35|75|': 12, 'p|Noir|35|35|': 8 }, idees = x => C.suggest(x, {}).list.map(i => [i.plan, i.parts]); assert.deepEqual(idees({ ...st, 'p|Soft vert|35|75|rond': 20 }), idees(st));
 });
+test('roulettes : à la place des pieds, avec ou sans frein', () => {
+  const p = { cols: [75, 50], rows: [35], D: 35, off: {}, hide: [], faces: {} }, n = (roues, x = {}) => { const c = C.calc({ ...p, ...x, roues }); return [c['s|pied'] || 0, c['s|roulette'] || 0, c['s|roulette-frein'] || 0]; };
+  assert.deepEqual([n(), n('libre'), n('avant'), n('frein'), n('n importe')], [[6, 0, 0], [0, 6, 0], [0, 3, 3], [0, 0, 6], [6, 0, 0]]); assert.deepEqual(n('avant', { hide: ['s:0:0:0'] }), [0, 3, 2]);
+  assert.deepEqual(C.suivre({ 's|pied': 2, 's|pied-angle': 4 }, p, { ...p, roues: 'avant' }), { 's|roulette': 3, 's|roulette-frein': 3, 's|pied': -2, 's|pied-angle': -4 });
+  const t = r => C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: { ...p, roues: r } }] }).projets[0].plan.roues; assert.equal(t('avant'), 'avant'); assert.equal(t('x'), undefined);
+  const e = C.ecarts({ ...C.calc({ ...p, roues: 'frein' }) }, p); assert.deepEqual(e, { nombre: [], type: [] });
+  const s = C.draw({ ...p, roues: 'avant' }, { w: 300, h: 200, feet: [0, 0, 3, 3] }).svg; assert.ok(!/NaN|undefined/.test(s)); assert.equal(s.split('matrix(').length - 1, 6); assert.equal(C.name('s|roulette-frein'), 'Roulette avec frein');
+  const st = { 's|boule': 60, 's|connecteur': 200, 't|350|': 40, 't|750|': 40, 'p|Noir|35|75|': 12, 'p|Noir|35|35|': 8, 's|roulette': 9 }; assert.ok(C.suggest(st, {}).list.every(i => !i.parts['s|roulette']));
+});
