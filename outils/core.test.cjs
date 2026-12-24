@@ -195,3 +195,15 @@ test('portes ouvertes : dessin seulement, toutes les ouvertures', () => {
   for (const x of [0, .1, .5, .9, 1]) { const o = d({ 'f:0:0': x, 'f:1:1': x, 'f:0:1': 1 }); assert.ok(!/NaN|undefined|Infinity/.test(o.svg + o.pos(350, 240))); assert.ok(o.k <= a.k && o.gw <= 351 && o.gh <= 241); }
   assert.equal(JSON.stringify(p), avant); assert.ok(!C.draw(p, { w: 350, h: 240 }).svg.includes('data-a'));
 });
+test('porte coulissante : une porte, un plateau et un jeu de fixations', () => {
+  const p = (x = {}) => ({ cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'f:0:0': 'Rouge|coulissante' }, ...x }), c = x => Object.fromEntries(Object.entries(C.calc(p(x))).filter(([i]) => i[0] === 'p' || /fixation/.test(i)));
+  assert.deepEqual(c(), { 'p|Rouge|35|75|porte': 1, 's|fixation-coulissante': 1, 'p|Rouge|35|75|plateau': 1 });
+  assert.deepEqual(c({ faces: { 'f:0:0': 'Rouge|coulissante', 'p:0:0:2': 'Blanc|plateau' } }), { 'p|Rouge|35|75|porte': 1, 's|fixation-coulissante': 1, 'p|Blanc|35|75|plateau': 1 });
+  assert.equal(c({ rows: [17.5], D: 50 })['p|Rouge|50|75|plateau'], 1);
+  const ok = (w, h, D, v = 'coulissante', col = 'Rouge') => C.faceOk(p({ cols: [w], rows: [h], D }), 'f:0:0', v, col), t = [];
+  for (const w of [35, 39.5, 50, 75]) for (const h of [17.5, 25, 35, 39.5]) if (ok(w, h, 35)) t.push(w + 'x' + h);
+  assert.deepEqual(t, ['39.5x35', '50x17.5', '50x25', '50x35', '50x39.5', '75x17.5', '75x25', '75x35', '75x39.5']); assert.ok(!ok(75, 35, 25)); assert.ok(!ok(75, 35, 75)); assert.ok(!ok(75, 35, 35, 'coulissante', 'Verre')); assert.ok(!C.faceOk(p(), 'b:0:0', 'coulissante', 'Rouge'));
+  assert.deepEqual(C.suivre({ 'p|Rouge|35|75|porte': 1 }, p({ faces: { 'f:0:0': 'Rouge|porte' } }), p()), { 's|fixation-coulissante': 1, 'p|Rouge|35|75|plateau': 1 });
+  for (const h of [17.5, 25, 35]) for (const x of [0, .3, 1]) { const o = C.draw(p({ rows: [h, 35] }), { w: 350, h: 240, clic: true, ouvert: { 'f:0:0': x } }); assert.ok(!/NaN|undefined|Infinity/.test(o.svg)); assert.ok(o.gw <= 351 && o.gh <= 241); }
+  assert.equal(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p() }] }).projets[0].plan.faces['f:0:0'], 'Rouge|coulissante');
+});

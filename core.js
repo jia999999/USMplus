@@ -10,7 +10,7 @@ const Core = (() => {
   };
   const TUBES = [750, 660, 500, 395, 350, 275, 250, 200, 175, 150, 125, 100];
   const FENDUS = [750, 500, 395, 350, 250];   // longueurs où le tube fendu (Rohr mit Montageschlitz) existe
-  const SMALL = { boule: 'Boule', connecteur: 'Connecteur', pied: 'Pied', 'pied-angle': "Pied d'angle", roulette: 'Roulette sans frein', 'roulette-frein': 'Roulette avec frein', 'connecteur-boule': 'Connecteur de meubles', 'support-penderie': 'Support de penderie', 'pot-terracotta': 'Pot terracotta', 'pot-basalte': 'Pot basalte' };
+  const SMALL = { boule: 'Boule', connecteur: 'Connecteur', pied: 'Pied', 'pied-angle': "Pied d'angle", roulette: 'Roulette sans frein', 'roulette-frein': 'Roulette avec frein', 'connecteur-boule': 'Connecteur de meubles', 'support-penderie': 'Support de penderie', 'pot-terracotta': 'Pot terracotta', 'pot-basalte': 'Pot basalte', 'fixation-coulissante': 'Fixation de porte coulissante' };
   // Le verre n'est pas une couleur : c'est une matière à part, sans variantes, jamais prise pour un panneau en métal
   // Soft Panel (feutre, 2025) : une matière à part aussi. Trois tailles, six couleurs, motifs diagonal ou rond (mono), ou vertical (duo).
   // Le duo est lisse au dos, dans une autre couleur : c'est la même pièce, qu'on retourne (« lisse » n'existe que sur les dessins)
@@ -96,10 +96,15 @@ const Core = (() => {
   // « plateau avant » : plateau de 35 de profondeur posé devant dans une case plus profonde (le Bureau)
   // Soft Panel : dans un cadre de 35 de haut, devant, derrière ou sur un côté, jamais à plat
   const softOk = (pl, key, v) => { const [a, b] = faceDim(pl, key), [h, l] = key[0] === 'v' ? [b, a] : [a, b]; return /^[fbv]/.test(key) && h === 35 && [35, 50, 75].includes(l) && [...MOTIFS, 'lisse'].includes(v); };
-  const faceOk = (pl, key, v, col) => { if (SOFT[col]) return softOk(pl, key, v); const [a, b] = faceDim(pl, key); if (key[0] === 'p') { const [, , r, n] = key.split(':'); const p = v === 'plateau avant' ? a > 35 ? 35 : 0 : v === 'plateau' ? a : 0; return places(pl.rows[r] || 0).includes(+n) && (v === 'tablette' ? dedans(col === VERRE ? 'verre' : 'tablette', b, a) : p > 0 && col !== VERRE && dedans('plateau', b, p)); } return col === VERRE ? v === 'porte' ? key[0] === 'f' && vitreOk(b, a) : !v && VERRES.includes([a, b].sort((m, n) => m - n).join('|')) : v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : panelOk(a, b); };
+  // Porte coulissante (façade « coulissante ») : une porte ordinaire vissée devant un plateau coulissant, tout en bas de la case, par un jeu de
+  // 2 équerres en T. Le plateau prend la couleur de la porte, sauf si un autre est posé à la place basse (« plateauBas »)
+  const plateauBas = (pl, c, r) => `p:${c}:${r}:${places(pl.rows[r] || 0).at(-1) ?? 0}`;
+  const coulisseOk = (pl, key) => { const [t, , r] = key.split(':'), [h, l] = faceDim(pl, key); return t === 'f' && places(pl.rows[r] || 0).length > 0 && doorOk(l, h) && dedans('plateau', l, pl.D); };
+  const estCoulisse = (pl, c, r) => /\|coulissante$/.test((pl.faces || {})[`f:${c}:${r}`] || '');
+  const faceOk = (pl, key, v, col) => { if (SOFT[col]) return softOk(pl, key, v); if (v === 'coulissante') return !!COLORS[col] && coulisseOk(pl, key); const [a, b] = faceDim(pl, key); if (key[0] === 'p') { const [, , r, n] = key.split(':'); const p = v === 'plateau avant' ? a > 35 ? 35 : 0 : v === 'plateau' ? a : 0; return places(pl.rows[r] || 0).includes(+n) && (v === 'tablette' ? dedans(col === VERRE ? 'verre' : 'tablette', b, a) : p > 0 && col !== VERRE && dedans('plateau', b, p)); } return col === VERRE ? v === 'porte' ? key[0] === 'f' && vitreOk(b, a) : !v && VERRES.includes([a, b].sort((m, n) => m - n).join('|')) : v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : panelOk(a, b); };
   function faceId(pl, key) {
     const [col, v] = pl.faces[key].split('|'), [a, b] = faceDim(pl, key);
-    return v === 'plateau avant' ? panelId(col, 35, b, 'plateau') : v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v === 'lisse' ? 'vertical' : v);
+    return v === 'plateau avant' ? panelId(col, 35, b, 'plateau') : v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v === 'lisse' ? 'vertical' : v === 'coulissante' ? 'porte' : v);
   }
   const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); places(pl.rows[r] || 0).forEach(n => ok.add(`p:${c}:${r}:${n}`)); }
     return Object.keys(pl.faces).filter(k => pl.faces[k] && ok.has(k)); };
@@ -113,7 +118,7 @@ const Core = (() => {
   // Pots de fleur : plan.pots = { 'colonne:niveau:trou': couleur }, dans les trous d'un panneau plante posé à plat. Sans ce panneau, ils ne
   // comptent plus. Le pot descend de 15,5 cm sous le panneau : 17,5 de haut en dessous (donc jamais sur le panneau du sol), et pas de plateau dans le passage
   const POTS = { terracotta: ['#bb7a51', '#d9a57e', '#744326'], basalte: ['#989591', '#bfbcb7', '#5d5b58'] };
-  const potOk = (pl, c, y) => { const h = pl.rows[y - 1] || 0; return y > 0 && h >= 17.5 && c < pl.cols.length && (!cells(pl).some(q => q[0] === c && q[1] === y - 1) || ![0, 1, 2].some(n => (pl.faces || {})[`p:${c}:${y - 1}:${n}`] && h - hauteurPlateau(h, n) < 16)); };
+  const potOk = (pl, c, y) => { const h = pl.rows[y - 1] || 0; return y > 0 && h >= 17.5 && c < pl.cols.length && (!cells(pl).some(q => q[0] === c && q[1] === y - 1) || ![0, 1, 2].some(n => (pl.faces || {})[`p:${c}:${y - 1}:${n}`] && h - hauteurPlateau(h, n) < 16)) && !(h < 20 && estCoulisse(pl, c, y - 1)); };
   const potsDe = pl => { const vus = new Set(usedFaces(pl)); return Object.entries(pl.pots || {}).map(([i, col]) => [...i.split(':').map(Number), col]).filter(([c, y, n, col]) => POTS[col] && vus.has(`h:${c}:${y}`) && /\|plante$/.test(pl.faces[`h:${c}:${y}`]) && potOk(pl, c, y) && n < pots(pl.cols[c], pl.D).length); };
   // Le pot, d'après photo et cotes USM : argile mate striée, 22 cm en haut, 13,3 en bas, 20 de haut, large rebord posé sur une bague noire.
   // rond(r, h) : cercle de rayon r à la hauteur h (0 = le panneau), à l'écran, en partant de la droite puis par l'avant. « bas » : ce qui pend
@@ -150,7 +155,8 @@ const Core = (() => {
     // plan.roues : « libre » (sans frein), « avant » (frein devant), « frein » (partout) ; sinon des pieds. Une par boule du bas, comme les pieds
     for (const n of low) inc(!ROUES.includes(pl.roues) ? 's|pied' : pl.roues === 'frein' || (pl.roues === 'avant' && n.endsWith(':0')) ? 's|roulette-frein' : 's|roulette');
     for (const l of e.values()) inc(`t|${l}|`);
-    for (const k of usedFaces(pl)) inc(faceId(pl, k));
+    const vus = usedFaces(pl); for (const k of vus) inc(faceId(pl, k));
+    for (const k of vus) if (/\|coulissante$/.test(pl.faces[k])) { const [, c, r] = k.split(':'), bas = pl.faces[plateauBas(pl, c, r)] || ''; inc('s|fixation-coulissante'); if (!/\|plateau/.test(bas)) inc(panelId(pl.faces[k].split('|')[0], pl.D, pl.cols[c], 'plateau')); }
     for (const q of potsDe(pl)) inc('s|pot-' + q[3]);
     for (const [c] of tringles(pl)) { inc('s|support-penderie'); inc(`t|${Math.round(pl.cols[c] * 10)}|`); }
     return o;
@@ -178,20 +184,23 @@ const Core = (() => {
     + potDefs
     + grad('u-tube', 0, 1, ...[[0, '#54585b'], [.08, '#8e9295'], [.17, '#d3d5d6'], [.25, '#fff'], [.44, '#fff'], [.5, '#a9acae'], [.58, '#45484b'], [.7, '#4f5254'], [.8, '#8f8e8a'], [.9, '#c0bdb6'], [.96, '#8f8d89'], [1, '#4b4e50']].map(q => [...q, 1]))
     + grad('u-manque', 0, 1, ...[[0, '#8f2a05'], [.1, '#cf4310'], [.25, '#ffb594'], [.4, '#ff9c72'], [.52, '#e04f16'], [.62, '#a93207'], [.75, '#b93a0a'], [.9, '#e2622e'], [1, '#8a2804']].map(q => [...q, 1])) + '</defs>';
-  // Portes d'un dessin : celles en métal basculent vers l'avant autour du bas, celles en verre pivotent autour de la gauche
-  const portes = pl => usedFaces(pl).filter(k => k[0] === 'f' && /\|porte/.test(pl.faces[k]));
+  // Portes d'un dessin : celles en métal basculent vers l'avant autour du bas, celles en verre pivotent autour de la gauche, les coulissantes sortent avec leur plateau
+  const portes = pl => usedFaces(pl).filter(k => k[0] === 'f' && /\|(porte|coulissante)/.test(pl.faces[k]));
   function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na, nl = 0, nb = 0] = [0, 0], pick, ouvert = {}, clic }) {
     const feet = nf + na + nl + nb, socle = nl + nb ? 7.2 : feet ? 3.9 : 0;   // [pieds, pieds d'angle, roulettes, roulettes à frein]
     const { W, H } = dims(pl), ox1 = pl.D * .37, oy1 = pl.D * .27, q0 = pl.D / (pl.D + 2.2 * Math.max(W, H) + 120);   // q0 : la profondeur rapetisse, comme à l'œil
     const mesPots = potsDe(pl), tete = mesPots.some(q => q[1] === pl.rows.length) ? 22 : 0;   // un pot posé tout en haut dépasse, avec sa plante
     // portes ouvertes (0 à 1) : le meuble recule un peu pour que la porte tienne dans l'image
-    const battants = portes(pl).filter(i => ouvert[i] > 0).map(i => { const [, c, r] = i.split(':').map(Number), v = pl.faces[i].startsWith(VERRE + '|'), a = ouvert[i] * Math.PI * (v ? .53 : .5), l = pl.cols[c] - 1.6, h = pl.rows[r] - 2, x0 = pl.cols.slice(0, c).reduce((p, q) => p + q, 0) + .8, y0 = pl.rows.slice(0, r).reduce((p, q) => p + q, 0) + 1; return { i, c, r, v, a, l, h, x0, y0, av: (v ? l : h) * Math.sin(a) + .4 }; });
-    const mg = Math.max(0, ...battants.map(b => (ox1 + (W - b.x0) * q0) / pl.D * b.av - b.x0)), mb = Math.max(0, ...battants.map(b => (oy1 + (H - b.y0) * q0) / pl.D * b.av - b.y0 - (b.v ? 0 : b.h * Math.cos(b.a)) + 1.5 - socle));
+    const battants = portes(pl).filter(i => ouvert[i] > 0).map(i => { const [, c, r] = i.split(':').map(Number), v = pl.faces[i].startsWith(VERRE + '|'), t = /\|coulissante/.test(pl.faces[i]) ? ouvert[i] * pl.D * .85 : 0, a = ouvert[i] * Math.PI * (v ? .53 : .5), l = pl.cols[c] - 1.6, h = pl.rows[r] - 2, x0 = pl.cols.slice(0, c).reduce((p, q) => p + q, 0) + .8, y0 = pl.rows.slice(0, r).reduce((p, q) => p + q, 0) + 1; return { i, c, r, v, t, a, l, h, x0, y0, av: t ? t + 1.9 : (v ? l : h) * Math.sin(a) + .4 }; });
+    const mg = Math.max(0, ...battants.map(b => (ox1 + (W - b.x0) * q0) / pl.D * b.av - b.x0)), mb = Math.max(0, ...battants.map(b => (oy1 + (H - b.y0) * q0) / pl.D * b.av - b.y0 - (b.v || b.t ? 0 : b.h * Math.cos(b.a)) + 1.5 - socle));
     const k = Math.min((w - 2 * pad) / (W + ox1 + mg), (h - 2 * pad) / (H + oy1 + socle + tete + mb || 1), max), foot = socle * k;
     const ox = ox1 * k, oy = oy1 * k, X = [0], Y = [0], R = n => Math.round(n * 10) / 10;
     pl.cols.forEach(c => X.push(X.at(-1) + c * k)); pl.rows.forEach(r => Y.push(Y.at(-1) - r * k));
     const P = (x, l, z) => { x = X[x]; l = Y[l]; return +z ? [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0] : [x, l]; };
     const held = joints(pl), bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = { ...pl.faces }; for (const b of battants) delete has[b.i];
+    // plateau d'une porte coulissante : au ras du bas ; « sorti » : de combien il dépasse
+    const bas = {}, sorti = {}; for (const i of portes(pl)) { const [, c, r] = i.split(':'), n = plateauBas(pl, c, r); if (!/\|coulissante/.test(pl.faces[i])) continue; bas[n] = 1; if (!/\|plateau/.test(has[n] || '')) has[n] = pl.faces[i].split('|')[0] + '|plateau'; }
+    for (const b of battants) if (b.t) sorti[plateauBas(pl, b.c, b.r)] = b.t;
     const ends = key => { const [t, a, b, z] = key.split(':'); return t === 'w' ? [P(+a, b, +z), P(+a + 1, b, +z)] : t === 'd' ? [P(a, b, 0), P(a, b, 1)] : [P(a, b, +z), P(a, +b + 1, +z)]; };
     // tube de 19 mm et boule de 25 mm
     const TW = Math.max(1.9 * k, 1.5 * edge), BW = Math.max(1.38 * k, .98 * edge), sh = n => Math.round(n * 100) / 100;
@@ -255,7 +264,7 @@ const Core = (() => {
       const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0], /^int/.test(v || ''), ronds(key, top))   // surélevée de 3 mm vers l'extérieur
         + (v === 'plante' ? `<path d="${cercles(key, top)}" stroke="${INK}" stroke-opacity=".5" stroke-width="${sh(Math.max(.5, .3 * k))}"/>` : /trou/.test(v || '') ? holes(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col)
           : /^int/.test(v || '') ? rim(top, t === 'v' ? pl.D : pl.cols[x], t === 'h' ? pl.D : pl.rows[y], col, fold && t === 'v') : '');
-      if (t !== 'f' || !/porte/.test(v || '')) return q;
+      if (t !== 'f' || !/porte|coulissante/.test(v || '')) return q;
       const m = P(x, y + 1, 0), n = P(x + 1, y + 1, 0), S = Math.max(4.8 * k, 4.2), cx = (m[0] + n[0]) / 2, cy = m[1] + Math.min(6.2 * k, 22);
       const serrure = `<ellipse cx="${R(cx + S * .06)}" cy="${R(cy + S * .16)}" rx="${R(S * .5)}" ry="${R(S * .5)}" fill="${INK}" fill-opacity=".25"/><image href="chrome-poignee.webp" x="${R(cx - S / 2)}" y="${R(cy - S / 2)}" width="${R(S)}" height="${R(S)}"/>`; if (clic) serrures[key] = serrure; return clic ? q : q + serrure; };
     // pots d'un panneau, du plus loin au plus proche ; la plante tient dans la hauteur de la case
@@ -265,9 +274,12 @@ const Core = (() => {
       return dessinPot(rond, col, partie, sp) + (partie === 'haut' ? plante(pied[0], pied[1], sp, libre < 13 ? 2 : (c + y + n + (n > 2)) % 3, Math.min(1, libre / (libre < 13 ? 13 : 22))) : ''); }).join('');
     // plateau coulissant, d'après photo : tôle à plat avec un retour plié devant, entre deux glissières chromées vissées dans les parois
     const plateau = (c, r) => places(pl.rows[r] || 0).reverse().map(n => { const key = `p:${c}:${r}:${n}`; if (!has[key]) return '';
-      const x0 = X[c] + 1 * k, x1 = X[c + 1] - 1 * k, y = Y[r] - hauteurPlateau(pl.rows[r], n) * k, g = 1.3 * k, lip = 3.2 * k, hex = hexOf(key), fd = /avant$/.test(has[key]) ? Math.min(.97, .03 + 34 / pl.D) : .97;
+      const x0 = X[c] + 1 * k, x1 = X[c + 1] - 1 * k, y = Y[r] - (bas[key] ? 4.6 : hauteurPlateau(pl.rows[r], n)) * k, g = 1.3 * k, lip = 3.2 * k, hex = hexOf(key), fd = /avant$/.test(has[key]) ? Math.min(.97, .03 + 34 / pl.D) : .97;
       const Q = (x, l, z) => { const b = [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0]; return [x + (b[0] - x) * z, l + (b[1] - l) * z]; };
       const top = [Q(x0 + g, y, .03), Q(x1 - g, y, .03), Q(x1 - g, y, fd), Q(x0 + g, y, fd)], av = [Q(x0 + g, y, .03), Q(x1 - g, y, .03), Q(x1 - g, y + lip, .03), Q(x0 + g, y + lip, .03)], fin = sh(Math.max(.35, .16 * k));
+      // porte coulissante ouverte : il ne reste dans la case que l'arrière du plateau et les rails
+      if (sorti[key] && !/tablette$/.test(has[key])) { const zf = Math.max(.02, .97 - sorti[key] / pl.D), T = [Q(x0 + g, y, 0), Q(x1 - g, y, 0), Q(x1 - g, y, zf), Q(x0 + g, y, zf)], rail = (a, b) => { const q = [Q(a, y - .4 * k, 0), Q(b, y - .4 * k, 0), Q(b, y - .4 * k, .97), Q(a, y - .4 * k, .97)]; return `<path d="${path(q)}" fill="#a9adaf" stroke="#33373a" stroke-opacity=".6" stroke-width="${fin}"/>`; };
+        return `<path d="${path(T)}" fill="${hex}"/>` + tone(path(T), ['bas'], 1) + `<path d="${path(T)}" stroke="${INK}" stroke-opacity=".28" stroke-width="${fin}"/>` + rail(x0, x0 + g) + rail(x1 - g, x1); }
       // tablette intermédiaire : simple tôle fine, ou verre posé sur quatre petits supports arrondis vissés aux parois
       if (/tablette$/.test(has[key])) { const h = pl.rows[r], l = Y[r] - (h < 25 || n === 1 ? h / 2 + .8 : n ? 6 : h - 6) * k, vt = verre(key), a = x0 - .1 * k, b = x1 + .1 * k, e = (vt ? .7 : 1.6) * k, S = [Q(a, l, .04), Q(b, l, .04), Q(b, l, .97), Q(a, l, .97)], A = [S[0], S[1], Q(b, l + e, .04), Q(a, l + e, .04)];
         if (!vt) return `<path d="${path(S)}" fill="${hex}"/>` + tone(path(S), ['bas'], 1) + `<path d="${path(S)}" stroke="${INK}" stroke-opacity=".28" stroke-width="${fin}"/><path d="${path(A)}" fill="${hex}"/>` + tone(path(A), ['cote'], .55) + `<path d="${path(A)}" stroke="${INK}" stroke-opacity=".5" stroke-width="${fin}"/><path d="M${sh(A[0][0])} ${sh(A[0][1] + .15 * k)}H${sh(A[1][0])}" stroke="#fff" stroke-opacity=".5" stroke-width="${sh(.18 * k)}"/>`;
@@ -317,6 +329,18 @@ const Core = (() => {
       const { x0, y0, l, h, a } = b, sin = Math.sin(a), cos = Math.cos(a), x1 = x0 + l, fin = sh(Math.max(.4, .16 * k));
       if (b.v) { const xl = x0 + l * cos, d = .4 + l * sin, q = [at3(x0, y0 + h, .4), at3(xl, y0 + h, d), at3(xl, y0, d), at3(x0, y0, .4)], pt = (u, v) => [0, 1].map(j => (q[0][j] * (1 - u) + q[1][j] * u) * (1 - v) + (q[3][j] * (1 - u) + q[2][j] * u) * v), bande = (u, e, o) => `<path d="${path([pt(u + .2, 0), pt(u + e + .2, 0), pt(u + e, 1), pt(u, 1)])}" fill="#fff" fill-opacity="${o}"/>`;
         s += `<g${zone(b.i)}><path d="${path(q)}" fill="#a9cbc6" fill-opacity=".3"/>${bande(.2, .13, .34)}${bande(.4, .05, .3)}<path d="${path(q)}" stroke="#4f7d77" stroke-opacity=".7" stroke-width="${sh(Math.max(.6, .34 * k))}"/><g transform="${onto(q, l, h)}">${ferrure(l, h, 1)}</g></g>`; continue; }
+      const hex0 = tint(...pl.faces[b.i].split('|'))[0];
+      // porte coulissante : le plateau sort sur ses rails, la façade reste droite, tenue par les deux équerres en T
+      if (b.t) { const t = b.t, d = t + .4, ty = y0 + 3.6, plaque = (l, f, o, w = 1) => { const p = path(l.map(q => at3(...q))); return `<path d="${p}" fill="${f}"/>` + (o ? tone(p, [o], 1) : '') + `<path d="${p}" stroke="${INK}" stroke-opacity=".4" stroke-width="${sh(fin * w)}"/>`; }, bas = has[plateauBas(pl, b.c, b.r)], pc = /tablette/.test(bas || '') ? hex0 : tint(bas.split('|')[0])[0], sombre = b.r ? is(b.c, b.r - 1) ? [[x0, y0 - 1.6, 0], [x1, y0 - 1.6, 0], [x1, y0 - 1.6 - Math.min(9, t * .3), 0], [x0, y0 - 1.6 - Math.min(9, t * .3), 0]] : null : [[x0, -socle, 0], [x1, -socle, 0], [x1, -socle, d + 1.5], [x0, -socle, d + 1.5]];
+        s += (sombre ? `<path d="${path(sombre.map(q => at3(...q)))}" fill="${INK}" fill-opacity=".14"/>` : '') + `<g${zone(b.i)}>`
+          + plaque([[x0, ty + .4, 0], [x0 + 1.3, ty + .4, 0], [x0 + 1.3, ty + .4, d], [x0, ty + .4, d]], '#a9adaf') + plaque([[x0 + 1.3, ty, 0], [x1 - 1.3, ty, 0], [x1 - 1.3, ty, d], [x0 + 1.3, ty, d]], pc, 'haut')
+          // rail télescopique de droite : deux étages, le second plus fin
+          + plaque([[x1, y0 + .2, 0], [x1, ty + .4, 0], [x1, ty + .4, d * .55], [x1, y0 + .2, d * .55]], '#b9bdbf') + plaque([[x1 - .4, y0 + .7, d * .5], [x1 - .4, ty, d * .5], [x1 - .4, ty, d], [x1 - .4, y0 + .7, d]], '#d3d6d7') + plaque([[x1 - 1.3, ty + .4, 0], [x1, ty + .4, 0], [x1, ty + .4, d], [x1 - 1.3, ty + .4, d]], '#a9adaf')
+          // équerre de droite : une branche couchée sur le bord du plateau, l'autre debout contre la façade
+          + plaque([[x1 - 1.1, ty + .5, Math.max(0, d - 13)], [x1 - 1.1, ty + 1.7, Math.max(0, d - 13)], [x1 - 1.1, ty + 1.7, d], [x1 - 1.1, ty + .5, d]], '#e3e6e7') + plaque([[x1 - 1.1, y0 + 1, d - 1.2], [x1 - 1.1, y0 + Math.min(h - 2, 11), d - 1.2], [x1 - 1.1, y0 + Math.min(h - 2, 11), d], [x1 - 1.1, y0 + 1, d]], '#d3d6d7')
+          + plaque([[x1, y0, d + 1.5], [x1, y0, d], [x1, y0 + h, d], [x1, y0 + h, d + 1.5]], hex0, 'cote') + plaque([[x0, y0 + h, d + 1.5], [x1, y0 + h, d + 1.5], [x1, y0 + h, d], [x0, y0 + h, d]], hex0, 'haut');
+        const av = [at3(x0, y0, d + 1.5), at3(x1, y0, d + 1.5), at3(x1, y0 + h, d + 1.5), at3(x0, y0 + h, d + 1.5)];
+        s += `<path d="${path(av)}" fill="${hex0}"/>` + tone(path(av), ['face'], 1) + `<path d="${path(av)}" stroke="${INK}" stroke-opacity=".4" stroke-width="${fin}"/><image href="chrome-poignee.webp" x="${sh(l / 2 - 2.4)}" y="${sh(h - 5.2 - 2.4)}" width="4.8" height="4.8" transform="${onto(av, l, h)}"/></g>`; continue; }
       // u : 0 à la charnière, 1 au bord libre ; e : 0 dedans, 1 dehors
       const T = (x, u, e) => at3(x, y0 + u * h * cos - e * 1.5 * sin, .4 + u * h * sin + e * 1.5 * cos), dehors = [T(x0, 0, 1), T(x1, 0, 1), T(x1, 1, 1), T(x0, 1, 1)], dedans = [T(x1, 0, 0), T(x0, 0, 0), T(x0, 1, 0), T(x1, 1, 0)], hex = tint(...pl.faces[b.i].split('|'))[0];
       const vu = q => (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]) < 0, pan = (q, ombre) => `<path d="${path(q)}" fill="${hex}"/>` + tone(path(q), [ombre], 1) + `<path d="${path(q)}" stroke="${INK}" stroke-opacity=".4" stroke-width="${fin}"/>`;
@@ -624,6 +648,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), ...(d.cherche ? { cherche: Object.fromEntries(Object.entries(d.cherche).filter(([i, n]) => i.length < 90 && /^[tpsa]\|./.test(i) && Number.isInteger(n) && n > 0)) } : {}), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { portes, POTS, potOk, potsDe, dessinPot, potDefs, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { plateauBas, estCoulisse, portes, POTS, potOk, potsDe, dessinPot, potDefs, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
