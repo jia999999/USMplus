@@ -243,3 +243,17 @@ test('données abîmées : refusées ou nettoyées, jamais de panne', () => {
   for (const x of [{ projets: [{ demonte: 'abc' }] }, { projets: [{ demonte: {} }] }, { projets: [{ plan: { ...plan, hide: 'x' } }] }]) { const b = d(x); assert.ok(C.valid(b)); const t = C.tidy(b); assert.doesNotThrow(() => C.manques(t)); if (t.projets[0].plan) C.draw(t.projets[0].plan, { w: 100, h: 100 }); }
   const p = { ...plan, off: {}, hide: [], faces: {} }; assert.ok(!C.faceOk(p, 'h:0:0', 'diagonal', 'Blanc')); assert.ok(!C.faceOk(p, 'v:0:0', 'plateau', 'Blanc')); assert.ok(C.faceOk(p, 'v:0:0', 'intérieur', 'Blanc'));
 });
+
+test('tiroirs : largeur 39,5, profondeur 50, quatre hauteurs, seuls dans leur case', () => {
+  const T = 'Blanc|tiroir', p = (x = {}) => ({ cols: [39.5], rows: [17.5, 35], D: 50, off: {}, hide: [], faces: { 'f:0:0': T, 'f:0:1': T, 'h:0:2': 'Blanc' }, ...x });
+  const ok = (w, h, D, k = 'f:0:0', c = 'Blanc') => C.faceOk({ cols: [w], rows: [h], D, off: {}, hide: [], faces: {} }, k, 'tiroir', c);
+  for (const h of [10, 17.5, 25, 35]) assert.ok(ok(39.5, h, 50)); for (const h of [15, 20, 39.5, 50]) assert.ok(!ok(39.5, h, 50));
+  assert.ok(!ok(39.5, 25, 35)); assert.ok(!ok(35, 25, 50)); assert.ok(!ok(50, 25, 50)); assert.ok(!ok(39.5, 25, 50, 'b:0:0')); assert.ok(!ok(39.5, 25, 50, 'f:0:0', 'Verre')); assert.ok(!ok(39.5, 25, 50, 'f:0:0', 'Soft gris'));
+  const c = C.calc(p()); assert.equal(c['p|Blanc|17.5|39.5|tiroir'], 1); assert.equal(c['p|Blanc|35|39.5|tiroir'], 1); assert.equal(C.calcMeuble(p())['s|mecanisme-abattante'], undefined);
+  assert.deepEqual(C.sizes('tiroir', 'Blanc'), ['10|39.5', '17.5|39.5', '25|39.5', '35|39.5']); assert.equal(C.name('p|Blanc|17.5|39.5|tiroir'), 'Tiroir A6 17,5 × 39,5, blanc'); assert.equal(C.name('p|Noir|10|39.5|tiroir'), 'Petit tiroir 10 × 39,5, noir');
+  assert.ok(!C.faceOk(p(), 'p:0:1:0', 'plateau', 'Blanc')); assert.ok(!C.tringleOk(p(), 0, 1)); assert.ok(!C.potOk(p({ faces: { 'f:0:1': T } }), 0, 2)); assert.ok(!C.potOk(p({ faces: { 'f:0:1': T } }), 0, 1));
+  assert.deepEqual(C.portes(p()), ['f:0:0', 'f:0:1']); assert.deepEqual(C.ecarts(c, p()), { nombre: [], type: [] });
+  // un tiroir remplace un panneau : la liste suit, sans prendre l'un pour l'autre
+  assert.deepEqual(C.suivre({ 'p|Blanc|35|39.5|': 1, 'p|Blanc|35|39.5|tiroir': 1 }, p(), p({ faces: { 'f:0:0': T, 'f:0:1': 'Blanc', 'h:0:2': 'Blanc' } })), { 'p|Blanc|35|39.5|tiroir': -1, 'p|Blanc|35|39.5|': 1 });
+  assert.ok(C.sorted(['p|Noir|10|35|', 'p|Blanc|35|39.5|tiroir', 'p|Blanc|39.5|75|porte'])[1].includes('tiroir'));
+});
