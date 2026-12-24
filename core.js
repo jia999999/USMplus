@@ -196,12 +196,13 @@ const Core = (() => {
   // Plateaux qu'on peut sortir seuls : case sans façade, ou derrière une porte à ouvrir d'abord (pas celui d'une porte coulissante)
   const tiroirs = pl => usedFaces(pl).filter(k => { const [t, c, r] = k.split(':'), f = pl.faces[`f:${c}:${r}`]; return t === 'p' && /\|plateau/.test(pl.faces[k]) && (!f || /\|porte/.test(f)); });
   // Mécanisme de porte abattante, d'après photos : un bras par côté, vissé à plat sur la paroi, bague vers le fond. Vu de côté, en cm depuis
-  // la charnière : [avancée, hauteur]. Le corps est fixe ; la patte est vissée sur la porte et tourne avec elle ; une bielle (longueur
+  // la charnière : [avancée, hauteur]. Le corps est fixe ; la patte tourne avec la porte : sa longue tige est
+  // cachée dans l'épaisseur de la porte, il n'en dépasse qu'un doigt épais qui s'effile, couché le long du bord ; une bielle (longueur
   // constante) la relie à un levier, qui pivote dans le corps et tend les deux ressorts quand la porte descend
-  const BRAS = { pivot: [-5.8, 2.5], levier: 2.7, bielle: 6.5, axe: [1.9, 1.9], patte: [[.5, .15], [.75, 1.7], [1.1, 2.4], [1.8, 2.75], [2.7, 2.5], [9.6, .55], [9.6, .15]], ressorts: [[-10.1, 4.45], [-9.9, 3.2]] };
+  const BRAS = { pivot: [-5.8, 2.5], levier: 2.7, bielle: 6.5, axe: [1.9, 1.9], patte: [[0, .1], [0, 4.1], [.5, 3.3], [1.7, 2.8], [7.4, 1], [7.4, .1]], ressorts: [[-10.1, 4.45], [-9.9, 3.2]] };
   const brasPose = a => { const sin = Math.sin(a), cos = Math.cos(a), tourne = ([s, n]) => [s * sin - n * cos, s * cos + n * sin], P = tourne(BRAS.axe), F = BRAS.pivot, dx = F[0] - P[0], dy = F[1] - P[1], d = Math.hypot(dx, dy), m = (d * d + BRAS.bielle ** 2 - BRAS.levier ** 2) / (2 * d), h = Math.sqrt(Math.max(0, BRAS.bielle ** 2 - m * m));
     // bout du levier : à la fois à une bielle de la patte et à un levier du pivot
-    return { P, F, B: [P[0] + (dx * m + dy * h) / d, P[1] + (dy * m - dx * h) / d], patte: BRAS.patte.map(tourne), tourne }; };
+    return { P, F, B: [P[0] + (dx * m + dy * h) / d, P[1] + (dy * m - dx * h) / d], patte: BRAS.patte.map(([s, n], i) => tourne([i < 2 ? s - 1.3 * sin * sin : s, n])) }; };
   function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na, nl = 0, nb = 0] = [0, 0], pick, ouvert = {}, clic }) {
     const feet = nf + na + nl + nb, socle = nl + nb ? 7.2 : feet ? 3.9 : 0;   // [pieds, pieds d'angle, roulettes, roulettes à frein]
     const { W, H } = dims(pl), ox1 = pl.D * .37, oy1 = pl.D * .27, q0 = pl.D / (pl.D + 2.2 * Math.max(W, H) + 120);   // q0 : la profondeur rapetisse, comme à l'œil
@@ -322,7 +323,7 @@ const Core = (() => {
       return patte(a + i) + patte(b - i) + (has[`b:${c}:${r}`] ? trait(g * 1.5, g * .9, INK, .09) : '') + trait(0, g, '#33373a') + trait(-g * .06, g * .72, '#9ea4a7') + trait(-g * .16, g * .26, '#fff', .92) + trait(g * .26, g * .16, '#5d6366'); };
     // bras des portes abattantes ouvertes. c0 : -1 à gauche, 1 à droite ; « corps » : ce qui est dans la case ; « patte » : ce qui est sur la porte
     const abat = {}; for (const b of battants) if (!b.p && !b.v && !b.t && !b.e) abat[`${b.c}:${b.r}`] = b;
-    const bras = (b, c0, partie) => { const { P: axe, F, B, patte, tourne } = brasPose(b.a), g0 = c0 < 0, xf = b.x0 + b.l, /* fond, face vue, liens, amortisseur, patte */ xm = g0 ? b.x0 : xf - 1.4, xp = g0 ? b.x0 + 1.3 : xf - .3, xl = g0 ? xp : xf - 1.3, xa = xp + (g0 ? .3 : -.1), xq = g0 ? b.x0 + 1.6 : xf - 1.6, Z = (x, [d, y]) => { const X0 = x * k, l = -(b.y0 + y) * k, z = -(d + .4) / pl.D; return [X0 + (ox + (W * k - X0) * q0) * z, l - (oy + (H * k + l) * q0) * z]; };
+    const bras = (b, c0, partie) => { const { P: axe, F, B, patte } = brasPose(b.a), g0 = c0 < 0, xf = b.x0 + b.l, /* fond, face vue, liens, amortisseur, patte */ xm = g0 ? b.x0 : xf - 1.4, xp = g0 ? b.x0 + 1.3 : xf - .3, xl = g0 ? xp : xf - 1.3, xa = xp + (g0 ? .3 : -.1), xq = g0 ? b.x0 + 1.7 : xf - .7, Z = (x, [d, y]) => { const X0 = x * k, l = -(b.y0 + y) * k, z = -(d + .4) / pl.D; return [X0 + (ox + (W * k - X0) * q0) * z, l - (oy + (H * k + l) * q0) * z]; };
       const n = sh, tr = (l, x = xp) => 'M' + l.map(q => Z(x, q).map(n).join(' ')).join('L'), ep = v => n(Math.max(.28, v * k)), noir = '#3f4447', arc = (cx, cy, ry, a0, a1, m) => Array.from({ length: m + 1 }, (_, i) => { const t = a0 + (a1 - a0) * i / m; return [cx + ry * Math.cos(t), cy + ry * Math.sin(t)]; });
       const barre = (p, q, w, x) => `<path d="${tr([p, q], x)}" stroke="${noir}" stroke-width="${ep(w + .3)}" stroke-linecap="round"/><path d="${tr([p, q], x)}" stroke="#d3d7d9" stroke-width="${ep(w)}" stroke-linecap="round"/>`;
       const vis = (p, x, v = .42) => { const q = Z(x, p); return `<circle cx="${n(q[0])}" cy="${n(q[1])}" r="${ep(v)}" fill="#fff" stroke="${noir}" stroke-width="${ep(.16)}"/>` + (k > 2 ? `<circle cx="${n(q[0])}" cy="${n(q[1])}" r="${n(v * .4 * k)}" fill="#33373a"/>` : ''); };
@@ -336,10 +337,10 @@ const Core = (() => {
           + vis(B, xl, .36) + vis(F, xp) + vis([-2.1, y + .75], xp)
           // amortisseur noir
           + `<path d="M${[Z(xm, am[2]), Z(xm, am[3]), Z(xa, am[3]), Z(xa, am[2])].map(q => q.map(n).join(' ')).join('L')}Z" fill="#54585b"/>${devant(-1, y + 3.5, y + 6.1, xa, '#393c3f')}<path d="${tr(am, xa)}Z" fill="#26282a" stroke="#0f1011" stroke-width="${ep(.1)}"/><path d="${tr([[-3, y + 5.3], [-5, y + 5.3]], xa)}" stroke="#7b8083" stroke-width="${ep(.28)}"/>`; }
-      // la patte : une semelle vissée à plat sur la porte, et une joue debout qui s'effile
-      const sem = (s, x) => Z(x, tourne([s, .12])), xi = xq - c0 * 1.5;
-      return (axe[0] > -1.2 ? barre(coupe, axe, .8, xl) : '') + `<path d="M${[sem(.6, xq), sem(9.6, xq), sem(9.6, xi), sem(.6, xi)].map(q => q.map(n).join(' ')).join('L')}Z" fill="#dfe2e3" stroke="${noir}" stroke-width="${ep(.13)}" stroke-linejoin="round"/>` + [3.4, 8].map(v => { const q = sem(v, (xq + xi) / 2); return `<circle cx="${n(q[0])}" cy="${n(q[1])}" r="${ep(.32)}" fill="#5b6063"/>`; }).join('')
-        + `<path d="${tr(patte, xq)}Z" fill="url(#u-bras)" stroke="${noir}" stroke-width="${ep(.16)}" stroke-linejoin="round"/><path d="${tr(patte.slice(3, 6), xq)}" stroke="#fff" stroke-width="${ep(.2)}"/>` + vis(axe, xq); };
+      // le doigt : dessus, bout, puis la face tournée vers nous
+      const bande = (p, q, coul) => `<path d="M${[Z(xq, p), Z(xq, q), Z(xq - 1, q), Z(xq - 1, p)].map(q => q.map(n).join(' ')).join('L')}Z" fill="${coul}" stroke="${noir}" stroke-width="${ep(.1)}" stroke-linejoin="round"/>`;
+      return (axe[0] > -1.2 ? barre(coupe, axe, .8, xl) : '') + bande(patte[1], patte[2], '#a9afb2') + bande(patte[2], patte[3], '#bcc2c4') + bande(patte[3], patte[4], '#ccd1d3') + bande(patte[4], patte[5], '#6a7073')
+        + `<path d="${tr(patte, xq)}Z" fill="url(#u-bras)" stroke="${noir}" stroke-width="${ep(.16)}" stroke-linejoin="round"/><path d="${tr(patte, xq)}Z" fill="${INK}" fill-opacity=".3"/>` + vis(axe, xq, .36); };
     let s = '';
     const at = new Set(cs.map(q => q.join(':'))), is = (c, r) => at.has(`${c}:${r}`);
     for (const [c, r] of cs) {
