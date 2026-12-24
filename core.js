@@ -405,6 +405,11 @@ const Core = (() => {
   }
   const partsOf = p => p.fixe || (p.plan ? calc(p.plan) : {});
   // Les projets se servent dans l'ordre : le stock vu par un projet est ce que laissent les précédents
+  // Tout ce qui manque aux projets, réuni : { pièce: { n, pour: [[projet, nombre]] } }
+  function manques(S) { const o = {}; for (const p of S.projets) { const l = projectState(S, p.id).lack; for (const i in l) if (l[i] > 0) { const x = o[i] ||= { n: 0, pour: [] }; x.n += l[i]; x.pour.push([p.nom, l[i]]); } } return o; }
+  // Pièces reçues : elles comblent d'abord les projets, le reste est retiré de ce qu'on cherchait en plus
+  function recu(S, l) { const avant = manques(S), libre = { ...S.libre }, plus = { ...S.cherche }, tot = {}; for (const r of l) { libre[r.id] = (libre[r.id] || 0) + r.n; tot[r.id] = (tot[r.id] || 0) + r.n; }
+    const apres = manques({ ...S, libre }); for (const i in tot) if (plus[i]) { plus[i] -= Math.max(0, tot[i] - ((avant[i]?.n || 0) - (apres[i]?.n || 0))); if (!(plus[i] > 0)) delete plus[i]; } return { libre, cherche: plus }; }
   function projectState(S, id) {
     let have = { ...S.libre }; const before = [];
     for (const p of S.projets) {
@@ -517,8 +522,8 @@ const Core = (() => {
     const id = s => /^[\w-]{1,40}$/.test(s), num = a => Array.isArray(a) && a.length <= 12 && a.every(n => typeof n === 'number' && n > 0 && n <= 300), face = v => typeof v === 'string' && (COLORS[v.split('|')[0]] || v === VERRE || v === VERRE + '|porte' || v === VERRE + '|tablette') && /^[\p{L} ]+(\|[\p{L} ]*)?$/u.test(v), key = k => /^[a-z]:\d+:\d+(:\d)?$/.test(k);
     const plan = p => p && num(p.cols) && p.cols.length && num(p.rows) && num([p.D]) ? { ...p, off: Object.fromEntries(Object.entries(p.off || {}).filter(([k]) => /^\d+:\d+$/.test(k))), hide: (p.hide || []).filter(k => typeof k === 'string' && key(k)), ...(p.tringles ? { tringles: (Array.isArray(p.tringles) ? p.tringles : []).filter(k => typeof k === 'string' && /^\d+:\d+$/.test(k)) } : {}), faces: Object.fromEntries(Object.entries(p.faces || {}).filter(([k, v]) => key(k) && face(v))) } : null;
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
-    return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
+    return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), ...(d.cherche ? { cherche: Object.fromEntries(Object.entries(d.cherche).filter(([i, n]) => i.length < 90 && /^[tpsa]\|./.test(i) && Number.isInteger(n) && n > 0)) } : {}), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { manques, recu, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

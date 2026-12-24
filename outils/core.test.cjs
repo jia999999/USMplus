@@ -149,3 +149,10 @@ test('tringle de penderie, sous une plaque seulement', () => {
   const d = C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p({ tringles: ['0:1', 5, 'x'] }) }] }).projets[0].plan; assert.deepEqual(d.tringles, ['0:1']);
   const v = C.draw(p({ tringles: ['0:1'] }), { w: 300, h: 200 }).svg; assert.ok(!/NaN|undefined/.test(v)); assert.notEqual(v, C.draw(p(), { w: 300, h: 200 }).svg);
 });
+test('pièces à chercher : manque des projets réuni, et liste en plus', () => {
+  const S = { libre: { 's|boule': 3 }, meubles: [], projets: [{ id: 'a', nom: 'A', plan: null, fixe: { 's|boule': 5, 't|350|': 2 } }, { id: 'b', nom: 'B', plan: null, fixe: { 's|boule': 4 } }], cherche: { 's|boule': 3, 'a|Lampe': 1 } };
+  assert.deepEqual(C.manques(S), { 's|boule': { n: 6, pour: [['A', 2], ['B', 4]] }, 't|350|': { n: 2, pour: [['A', 2]] } });
+  // 6 boules reçues : les projets d'abord, la liste en plus ne bouge pas ; 8 reçues : 2 de moins à chercher
+  assert.deepEqual(C.recu(S, [{ id: 's|boule', n: 6 }]).cherche, S.cherche); assert.deepEqual(C.recu(S, [{ id: 's|boule', n: 8 }]).cherche, { 's|boule': 1, 'a|Lampe': 1 }); assert.deepEqual(C.recu(S, [{ id: 's|boule', n: 5 }, { id: 's|boule', n: 5 }]), { libre: { 's|boule': 13 }, cherche: { 'a|Lampe': 1 } });
+  assert.deepEqual(C.tidy({ ...S, cherche: { 's|boule': 2, x: 1, 't|350|': -1, 'p|Noir|35|35|': 'a' } }).cherche, { 's|boule': 2 }); assert.equal('cherche' in C.tidy({ libre: {}, meubles: [], projets: [] }), false);
+});

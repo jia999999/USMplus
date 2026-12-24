@@ -164,11 +164,22 @@ function sParts(title, kind) {
 }
 
 /* ---------- Projets ---------- */
+// tout ce qu'il reste à trouver : le manque des projets, plus ce qu'on ajoute à la main (S.cherche)
+function vCherche() {
+  const m = C.manques(S), plus = S.cherche || {}, a = C.sorted(Object.keys(m)), b = C.sorted(Object.keys(plus)), n = C.sum(a.map(i => m[i].n)), k = C.sum(plus);
+  const ligne = (i, sous, fin) => `<div class="tr ch">${`<span class="ic2">${thumb(i, 62)}</span>`}<span><b style="font-weight:600">${esc(C.name(i))}</b>${sous ? `<br><small>${sous}</small>` : ''}</span>${fin}</div>`;
+  return `<button class="link" data-a="cher" data-v="" style="margin-top:-12px">‹ Projets</button><h1>Pièces à chercher</h1><div class="soft" style="margin-top:4px">${n + k ? `${pl(n + k, 'pièce')} en tout` : 'Rien à chercher pour l’instant'}</div>
+  <div class="row wrap chh" style="margin-top:12px;gap:8px;justify-content:flex-start"><button class="btn" data-a="edadd" data-v="c">+ Ajouter une pièce</button>${n + k ? '<button class="btn" data-a="chcopie">Copier la liste</button>' : ''}</div><div class="duo projet"><div class="g">
+  <div class="sec row"><h2>Pour tes projets</h2><b>${n}</b></div>${a.map(i => ligne(i, m[i].pour.map(([p, q]) => esc(p) + (m[i].pour.length > 1 ? '\u00a0×\u00a0' + q : '')).join(', '), `<strong>× ${m[i].n}</strong>`)).join('') || `<p class="soft">${S.projets.length ? 'Tes projets ont tout ce qu’il faut.' : 'Aucun projet.'}</p>`}</div><div class="d">
+  <div class="sec row"><h2>En plus</h2><b>${k}</b></div>${b.map(i => ligne(i, m[i] ? 'aussi pour un projet' : '', stepper('cher', plus[i], 's', i))).join('') || '<p class="soft">Ajoute ici les pièces que tu cherches en dehors de tes projets.</p>'}<small style="display:block;margin-top:10px">Quand tu ranges des pièces depuis « + Reçu », cette liste se met à jour.</small></div></div>`;
+}
 function vProjets() {
   if (U.build) return vBuild();
   if (U.p) { const p = S.projets.find(x => x.id === U.p); if (p) return vProjet(p); U.p = null; }
+  if (U.cher) return vCherche();
+  const nc = C.sum(Object.values(C.manques(S)).map(x => x.n)) + C.sum(S.cherche || {});
   const rows = S.projets.map(p => { const st = C.projectState(S, p.id), n = C.sum(st.lack); return `<button class="item" data-a="p" data-v="${p.id}">${p.plan ? drawing(p.plan, 96, 70, { edge: .8, feet: feet(st.need) }) : '<div class="ghost" style="width:90px">?</div>'}<span><b>${esc(p.nom)}</b><span class="soft">${pl(C.sum(st.need), 'pièce')}</span></span><span style="font-weight:700;text-align:right" class="${n ? 'bad' : ''}">${n ? 'Manque ' + n : 'Complet'}</span></button>`; }).join('');
-  return `<div class="row"><h1>Projets</h1><button class="btn dark" data-a="new">+ Nouveau</button></div><div class="duo projets"><div class="g"><div class="list" style="margin-top:12px">${rows || '<p>Aucun projet. Crée le premier avec « Nouveau ».</p>'}</div>${S.projets.length > 1 ? '<small style="display:block;margin-top:8px">Le stock est réservé dans cet ordre : le premier projet se sert d’abord.</small>' : ''}</div><div class="d">
+  return `<div class="row"><h1>Projets</h1><button class="btn dark" data-a="new">+ Nouveau</button></div><div class="duo projets"><div class="g"><div class="list" style="margin-top:12px">${rows || '<p>Aucun projet. Crée le premier avec « Nouveau ».</p>'}</div>${S.projets.length > 1 ? '<small style="display:block;margin-top:8px">Le stock est réservé dans cet ordre : le premier projet se sert d’abord.</small>' : ''}<button class="btn big cher" data-a="cher" data-v="1"><span>Pièces à chercher</span><b>${nc}</b></button></div><div class="d">
   ${vIdees()}</div></div>`;
 }
 /* ---------- Que monter avec mon stock ? ---------- */
@@ -285,7 +296,7 @@ const useful = id => S.projets.filter(p => C.projectState(S, p.id).lack[id]).map
 function vRecu() {
   const n = U.tray.reduce((a, r) => a + r.n, 0);
   return `<h1>J'ai reçu</h1><div class="duo recu"><div class="g"><div style="margin-top:16px">${picker()}</div><div class="row" style="margin-top:18px">${stepper('qty', U.qty)}<button class="btn" style="flex:1;min-height:52px;border-radius:26px;font-weight:700" data-a="tadd">Ajouter</button></div><small style="display:block;margin-top:8px">${esc(C.name(pickId()))}</small></div><div class="d">
-  <div class="tray"><h2>À ranger</h2>${U.tray.map((r, i) => { const u = useful(r.id); return `<div class="tr"><b>${r.n}</b>${thumb(r.id, 70)}<span><b style="font-weight:600">${esc(C.name(r.id))}</b>${u.length ? `<br><small>manque pour ${esc(u.join(', '))}</small>` : ''}</span><button class="icon" style="width:44px;height:44px" data-a="tdel" data-v="${i}" aria-label="Retirer ${esc(C.name(r.id))}">×</button></div>`; }).join('') || '<p class="soft">Choisis une pièce, sa quantité, puis « Ajouter ».</p>'}
+  <div class="tray"><h2>À ranger</h2>${U.tray.map((r, i) => { const u = useful(r.id); return `<div class="tr"><b>${r.n}</b>${thumb(r.id, 70)}<span><b style="font-weight:600">${esc(C.name(r.id))}</b>${u.length ? `<br><small>manque pour ${esc(u.join(', '))}</small>` : S.cherche?.[r.id] ? '<br><small>dans ta liste à chercher</small>' : ''}</span><button class="icon" style="width:44px;height:44px" data-a="tdel" data-v="${i}" aria-label="Retirer ${esc(C.name(r.id))}">×</button></div>`; }).join('') || '<p class="soft">Choisis une pièce, sa quantité, puis « Ajouter ».</p>'}
   <button class="btn big dark" style="margin-top:14px" data-a="ranger" ${n ? '' : 'disabled'}>${n ? `Ranger ${pl(n, 'pièce')} dans le stock` : 'Rien à ranger'}</button></div></div></div>`;
 }
 
@@ -309,7 +320,7 @@ function sheet(h) { $('#toast').hidden = true; const s = $('#sheet'), y = s.hidd
 function close() { U.picking = null; $('#sheet').hidden = true; $('#sheet').innerHTML = ''; document.body.style.overflow = ''; if (U.stale && !U.build) { U.stale = false; render(); } }
 let tt; function toast(m, act, ms) { const t = $('#toast'); t.innerHTML = `<span>${esc(m)}</span>${act ? '<button data-a="undo">Annuler</button>' : ''}`; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, ms || (act ? 7000 : 4000)); }
 const clip = async (txt, msg) => { try { await navigator.clipboard.writeText(txt); toast(msg); } catch { sheet(`<h2>À copier</h2><textarea style="width:100%;height:240px;font-size:16px" readonly>${esc(txt)}</textarea>`); } };
-const steps = { qty: () => ({ get: () => U.qty, set: n => U.qty = Math.max(1, n) }), sheetQty: () => ({ get: () => U.sheetQty, set: n => U.sheetQty = n }), ed: id => ({ get: () => U.ed.parts[id], set: n => U.ed.parts[id] = n }) };
+const steps = { qty: () => ({ get: () => U.qty, set: n => U.qty = Math.max(1, n) }), sheetQty: () => ({ get: () => U.sheetQty, set: n => U.sheetQty = n }), ed: id => ({ get: () => U.ed.parts[id], set: n => U.ed.parts[id] = n }), cher: id => ({ get: () => S.cherche?.[id] || 0, set: n => { const o = { ...S.cherche }; n ? o[id] = n : delete o[id]; S.cherche = o; undo = null; save(); render(); } }) };
 const bump = (el, d) => { const s = steps[el.dataset.k](el.dataset.v); s.set(Math.max(0, s.get() + d)); el.parentNode.querySelector('input').value = s.get(); };
 const holdName = () => { const n = $('#edname'); if (n && U.ed) { U.ed.nom = n.value; const c = $('#edstock'); if (c) U.ed.stock = c.checked; } const b = $('#bname'); if (b && U.build) U.build.nom = b.value; };
 // Les meubles de l'inventaire de départ (m1 à m15) gardent leur liste ; ceux montés depuis l'app suivent leur dessin
@@ -332,7 +343,7 @@ const fitCell = B => { B.cell = [Math.min(B.cell[0], B.plan.cols.length - 1), Ma
 const startBuild = o => { const p = o.plan ? copy(o.plan) : C.newPlan(); p.off ||= {}; p.hide ||= []; if (!p.rows.length) p.rows = [35]; U.build = { ...o, plan: p, was: JSON.stringify(p), cell: [0, 0], col: 'Blanc' }; U.tab = 'projets'; close(); render(1); };
 
 const A = {
-  tab: v => { U.tab = v; if (v === 'projets') U.p = null; render(1); },
+  tab: v => { U.tab = v; if (v === 'projets') { U.p = null; U.cher = false; } render(1); },
   free: v => { U.free = !!v; render(); }, sub: v => { U.sub = v; render(1); }, col: v => { U.col = v; render(); },
   piece: sPiece, close, settings: sSettings,
   setfree: id => { const n = U.sheetQty, o = S.libre[id] || 0; close(); if (n !== o) change(`${C.name(id)} : ${o} → ${n} en stock`, () => S.libre[id] = n); },
@@ -343,14 +354,16 @@ const A = {
   demok: v => { const m = S.meubles.find(x => x.id === v); close(); change(`${m.nom} démonté`, () => { S.libre = C.add(S.libre, m.parts); S.meubles = S.meubles.filter(x => x !== m); S.projets.forEach(p => p.demonte = (p.demonte || []).filter(x => x !== v)); }); scrollTo(0, 0); },
   medit: v => { const m = S.meubles.find(x => x.id === v); U.ed = { ...copy(m), stock: true }; sParts('Modifier le meuble', 'm'); },
   pedit: v => { const p = S.projets.find(x => x.id === v); U.ed = { id: v, nom: p.nom, parts: copy(C.partsOf(p)) }; sParts('Pièces du projet', 'p'); },
-  edadd: v => { holdName(); sheet(`<h2>Ajouter une pièce</h2><div style="margin-top:14px">${picker()}</div><button class="btn big dark" style="margin-top:16px" data-a="edpick" data-v="${v}">Ajouter ${esc(C.name(pickId()).toLowerCase())}</button>`); U.picking = v; },
-  edpick: v => { const i = pickId(); U.ed.parts[i] = (U.ed.parts[i] || 0) + 1; U.picking = null; sParts(v === 'm' ? 'Modifier le meuble' : 'Pièces du projet', v); },
+  edadd: v => { holdName(); sheet(`<h2>Ajouter une pièce</h2><div style="margin-top:14px">${picker()}</div><button class="btn big dark" style="margin-top:16px" data-a="edpick" data-v="${v}">Ajouter ${esc(C.name(pickId()).toLowerCase())}</button>${v === 'c' ? `<div class="sec"><label class="f">Ou autre chose<input type="text" id="chnom" maxlength="60" placeholder="Accessoire, meuble…"></label><button class="btn" style="margin-top:10px" data-a="chautre">Ajouter à la liste</button></div>` : ''}`); U.picking = v; },
+  edpick: v => { const i = pickId(); if (v === 'c') { S.cherche = { ...S.cherche, [i]: (S.cherche?.[i] || 0) + 1 }; undo = null; save(); close(); render(); return toast(`${C.name(i)} ajouté à la liste`, '', 1600); } U.ed.parts[i] = (U.ed.parts[i] || 0) + 1; U.picking = null; sParts(v === 'm' ? 'Modifier le meuble' : 'Pièces du projet', v); },
   edsave: v => { holdName(); const e = U.ed, nom = e.nom.trim() || 'Sans nom', parts = C.clean(e.parts);
     if (v === 'p') { close(); return change(`${nom} modifié`, () => { const p = S.projets.find(x => x.id === e.id); p.nom = nom; if (JSON.stringify(parts) !== JSON.stringify(C.partsOf(p))) p.fixe = parts; }); }
     const m = S.meubles.find(x => x.id === e.id), diff = C.add(parts, m.parts, -1);
     if (e.stock) { const lack = Object.keys(diff).filter(i => diff[i] > (S.libre[i] || 0)); if (lack.length) return toast('Pas assez en stock : ' + lack.map(C.name).join(', ')); }
     close(); change(`${nom} modifié`, () => { if (e.stock) S.libre = C.add(S.libre, diff, -1); m.nom = nom; m.parts = parts; }); },
-  p: v => { U.p = v || null; render(1); },
+  p: v => { U.p = v || null; render(1); }, cher: v => { U.cher = !!v; render(1); },
+  chcopie: () => { const m = C.manques(S), t = C.add(Object.fromEntries(Object.entries(m).map(([i, x]) => [i, x.n])), S.cherche || {}); clip('Pièces USM Haller à chercher :\n' + C.sorted(Object.keys(t)).map(i => `- ${t[i]} × ${C.name(i)}`).join('\n'), 'Liste copiée'); },
+  chautre: () => { const n = $('#chnom').value.trim(); if (!n) return toast('Écris d’abord le nom de la pièce.'); const i = 'a|' + n; S.cherche = { ...S.cherche, [i]: (S.cherche?.[i] || 0) + 1 }; undo = null; save(); close(); render(); toast(`${n} ajouté à la liste`, '', 1600); },
   new: () => startBuild({ kind: 'new', nom: '' }), idea: v => { U.idea = U.ideas[v]; sIdee(); }, ibuy: () => { U.idea = U.buy; sIdee(); }, irest: v => { U.idea = U.rest[v]; $('#sheet').firstChild.scrollTop = 0; sIdee(); }, iver: v => { U.idea = U.vers[v]; sIdee(); },
   itype: v => { U.type = v; U.more = false; render(); }, iopt: () => { U.opt = !U.opt; render(); }, imore: () => { U.more = true; render(); },
   iedit: () => { const i = U.idea; startBuild({ kind: 'new', nom: freeName(C.TYPES[i.type]), plan: i.plan }); },
@@ -410,7 +423,7 @@ const A = {
   pk: (v, e) => { const p = U.pick; p[e.dataset.k] = e.dataset.k === 'len' ? +v : v; if (!C.sizes(p.v, p.col).includes(p.size)) p.size = '35|75'; repick(); }, pkcol: v => { const p = U.pick; p.col = v; if (v === C.VERRE && !/^(porte|tablette)$/.test(p.v)) p.v = ''; if (!C.sizes(p.v, v).includes(p.size)) p.size = '35|75'; repick(); },
   tadd: () => { const id = pickId(), t = U.tray.find(r => r.id === id); t ? t.n += U.qty : U.tray.unshift({ id, n: U.qty }); U.qty = 1; holdTray(); render(); toast(`${C.name(id)} ajouté à la liste`, '', 1600); },
   tdel: v => { U.tray.splice(+v, 1); holdTray(); render(); },
-  ranger: () => { const t = U.tray, n = t.reduce((a, r) => a + r.n, 0); U.tray = []; holdTray(); change(`${pl(n, 'pièce')} rangée${n > 1 ? 's' : ''} dans le stock`, () => t.forEach(r => S.libre[r.id] = (S.libre[r.id] || 0) + r.n)); },
+  ranger: () => { const t = U.tray, n = t.reduce((a, r) => a + r.n, 0); U.tray = []; holdTray(); change(`${pl(n, 'pièce')} rangée${n > 1 ? 's' : ''} dans le stock`, () => { const x = C.recu(S, t); S.libre = x.libre; if (S.cherche) S.cherche = x.cherche; }); },
   import: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = async () => { try { const d = JSON.parse(await i.files[0].text()); if (!C.valid(d)) throw 0; U.imp = C.tidy(d); sheet(`<h2>Importer cet inventaire ?</h2><p>${pl(C.sum(d.libre), 'pièce')} en stock, ${pl(d.meubles.length, 'meuble')} et ${pl(d.projets.length, 'projet')}.${hasData() ? ' Ils remplaceront ce qu’il y a dans l’app.' : ''}</p><button class="btn big dark" data-a="impok">Importer</button>`); } catch { toast('Ce fichier n’est pas un inventaire de l’app.'); } }; i.click(); },
   impok: () => { close(); U.p = null; change('Inventaire importé', () => { S = U.imp; U.m = firstM(); }); if (!srv) migrate(); },
   export: () => { const t = JSON.stringify(S, null, 1); if (window.PREVIEW) return clip(t, 'Données copiées'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); const d = new Date(); a.download = `usmplus-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`; a.click(); },
