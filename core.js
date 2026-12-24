@@ -10,7 +10,7 @@ const Core = (() => {
   };
   const TUBES = [750, 660, 500, 395, 350, 275, 250, 200, 175, 150, 125, 100];
   const FENDUS = [750, 500, 395, 350, 250];   // longueurs où le tube fendu (Rohr mit Montageschlitz) existe
-  const SMALL = { boule: 'Boule', connecteur: 'Connecteur', pied: 'Pied', 'pied-angle': "Pied d'angle", roulette: 'Roulette sans frein', 'roulette-frein': 'Roulette avec frein', 'connecteur-boule': 'Connecteur de meubles', 'support-penderie': 'Support de penderie', 'pot-terracotta': 'Pot terracotta', 'pot-basalte': 'Pot basalte', 'fixation-coulissante': 'Fixation de porte coulissante', 'mecanisme-escamotable': 'Mécanisme de porte escamotable' };
+  const SMALL = { boule: 'Boule', connecteur: 'Connecteur', pied: 'Pied', 'pied-angle': "Pied d'angle", roulette: 'Roulette sans frein', 'roulette-frein': 'Roulette avec frein', 'connecteur-boule': 'Connecteur de meubles', 'support-penderie': 'Support de penderie', 'pot-terracotta': 'Pot terracotta', 'pot-basalte': 'Pot basalte', 'fixation-coulissante': 'Fixation de porte coulissante', 'mecanisme-abattante': 'Mécanisme de porte abattante', 'mecanisme-escamotable': 'Mécanisme de porte escamotable' };
   // Le verre n'est pas une couleur : c'est une matière à part, sans variantes, jamais prise pour un panneau en métal
   // Soft Panel (feutre, 2025) : une matière à part aussi. Trois tailles, six couleurs, motifs diagonal ou rond (mono), ou vertical (duo).
   // Le duo est lisse au dos, dans une autre couleur : c'est la même pièce, qu'on retourne (« lisse » n'existe que sur les dessins)
@@ -526,11 +526,15 @@ const Core = (() => {
 
   // Manque pour une liste de pièces, avec un stock donné
   const lacking = (need, have) => { const o = {}; for (const i in need) { const m = need[i] - Math.max(0, have[i] || 0); if (m > 0) o[i] = m; } return o; };
+  // Mécanisme des portes abattantes (jeu de 2 bras à ressort) : un par porte, dans les meubles montés seulement ; les projets ne le réclament pas.
+  // Une porte coulissante ou escamotable n'en a pas
+  const MECA = 's|mecanisme-abattante', abattantes = parts => Math.max(0, Object.keys(parts).filter(i => /^p\|.*\|porte$/.test(i) && COLORS[i.split('|')[1]]).reduce((n, i) => n + parts[i], 0) - (parts['s|fixation-coulissante'] || 0));
+  const calcMeuble = pl => { const o = calc(pl), n = abattantes(o); if (n) o[MECA] = n; return o; };
   // Le dessin passe de « avant » à « apres » : ce qui change dans la liste, sans toucher aux ajustements faits à la main
   // Un plateau posé sur le dessin peut déjà être dans la liste (les anciens dessins ne les montraient pas) : on ne le compte pas deux fois
   const ecart = (i, parts, a, b) => { const n = (b[i] || 0) - (a[i] || 0); return n > 0 && /(plateau|tablette)$/.test(i) ? Math.max(0, n - Math.max(0, (parts[i] || 0) - (a[i] || 0))) : n; };
-  function suivre(parts, avant, apres, pieds = true) {
-    const a = calc(avant), b = calc(apres), d = {}, autres = i => i === 's|pied' ? ['s|pied-angle'] : /^t\|\d+\|$/.test(i) ? [i + 'trou'] : /^p/.test(i) ? Object.keys(parts).filter(j => j !== i && j.split('|').slice(0, 4).join() === i.split('|').slice(0, 4).join() && !/porte|plateau|tablette/.test(j)) : [];
+  function suivre(parts, avant, apres, pieds = true, meuble) {
+    const cp = meuble ? calcMeuble : calc, a = cp(avant), b = cp(apres), d = {}, autres = i => i === 's|pied' ? ['s|pied-angle'] : /^t\|\d+\|$/.test(i) ? [i + 'trou'] : /^p/.test(i) ? Object.keys(parts).filter(j => j !== i && j.split('|').slice(0, 4).join() === i.split('|').slice(0, 4).join() && !/porte|plateau|tablette/.test(j)) : [];
     for (const i of new Set([...Object.keys(a), ...Object.keys(b)])) { if (/^s\|(pied|roulette|roulette-frein)$/.test(i) && !pieds) continue; let n = ecart(i, parts, a, b); if (!n) continue;
       if (n > 0) { d[i] = (d[i] || 0) + n; continue; }
       for (const j of [i, ...autres(i)]) { const q = Math.min(-n, (parts[j] || 0) + Math.min(0, d[j] || 0)); if (q > 0) { d[j] = (d[j] || 0) - q; n += q; } } }
@@ -538,9 +542,9 @@ const Core = (() => {
   }
   // Écarts entre la liste de pièces et ce que le dessin demande : [pièce, liste, dessin]. Un tube fendu vaut un tube ; les pieds
   // (l'image suit déjà la liste) et ce qui ne se dessine pas ne comptent pas. « type » : bon nombre de panneaux, mais pas le bon type
-  function ecarts(parts, plan) {
+  function ecarts(parts, plan, meuble) {
     const r = { nombre: [], type: [] }, L = {}, D = {}, seul = /^a\||^s\|(pied|pied-angle|roulette|roulette-frein|connecteur-boule)$/;
-    for (const [o, src] of [[L, parts], [D, calc(plan)]]) for (const i in src) if (src[i] && !seul.test(i)) { const j = i.replace(/^(t\|\d+\|)trou$/, '$1').replace(/\|abîmé$/, '|'); o[j] = (o[j] || 0) + src[i]; }
+    for (const [o, src] of [[L, parts], [D, (meuble ? calcMeuble : calc)(plan)]]) for (const i in src) if (src[i] && !seul.test(i)) { const j = i.replace(/^(t\|\d+\|)trou$/, '$1').replace(/\|abîmé$/, '|'); o[j] = (o[j] || 0) + src[i]; }
     const mur = i => i[0] === 'p' && !/\|(porte|plateau|tablette)[^|]*$/.test(i), groupe = i => i.split('|').slice(0, 4).join('|') + '|', tous = sorted([...new Set([...Object.keys(L), ...Object.keys(D)])]);
     for (const i of tous) { if (!mur(i)) { if ((L[i] || 0) !== (D[i] || 0)) r.nombre.push([i, L[i] || 0, D[i] || 0]); continue; }
       // chaque type garde sa ligne ; « type » seulement quand le total de cette taille est bon
@@ -674,6 +678,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), ...(d.cherche ? { cherche: Object.fromEntries(Object.entries(d.cherche).filter(([i, n]) => i.length < 90 && /^[tpsa]\|./.test(i) && Number.isInteger(n) && n > 0)) } : {}), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { estEscamote, tiroirs, plateauBas, estCoulisse, portes, POTS, potOk, potsDe, dessinPot, potDefs, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { MECA, abattantes, calcMeuble, estEscamote, tiroirs, plateauBas, estCoulisse, portes, POTS, potOk, potsDe, dessinPot, potDefs, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;

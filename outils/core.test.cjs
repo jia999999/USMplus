@@ -220,3 +220,10 @@ test('porte escamotable : deux tailles, une porte à elle et un mécanisme', () 
   for (const x of [0, .2, .55, .8, 1]) { const o = C.draw(p(), { w: 350, h: 240, clic: true, ouvert: { 'f:0:0': x } }); assert.ok(!/NaN|undefined|Infinity/.test(o.svg)); assert.ok(o.gw <= 351 && o.gh <= 241); }
   assert.equal(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p() }] }).projets[0].plan.faces['f:0:0'], E);
 });
+test('mécanisme de porte abattante : dans les meubles, pas dans les projets', () => {
+  const p = (x = {}) => ({ cols: [75, 75], rows: [35], D: 35, off: {}, hide: [], faces: { 'f:0:0': 'Rouge|porte', 'f:1:0': 'Rouge|porte' }, ...x }), M = C.MECA;
+  assert.equal(C.calc(p())[M], undefined); assert.equal(C.calcMeuble(p())[M], 2); assert.equal(C.calcMeuble(p({ faces: { 'f:0:0': 'Rouge|coulissante', 'f:1:0': 'Rouge|porte escamotable' } }))[M], undefined); assert.equal(C.calcMeuble(p({ faces: { 'f:0:0': 'Verre|porte' } }))[M], undefined);
+  assert.equal(C.abattantes({ 'p|Rouge|35|75|porte': 3, 's|fixation-coulissante': 1, 'p|Verre|35|75|porte': 2, 'p|Rouge|35|75|porte escamotable': 1 }), 2);
+  const un = p({ faces: { 'f:0:0': 'Rouge|porte', 'f:1:0': 'Rouge|coulissante' } }), l = C.calcMeuble(p()); assert.equal(C.suivre(l, p(), un, true, true)[M], -1); assert.equal(C.suivre(l, p(), un)[M], undefined);
+  assert.deepEqual(C.ecarts(l, p(), true), { nombre: [], type: [] }); assert.deepEqual(C.ecarts(C.calc(p()), p()), { nombre: [], type: [] });
+});
