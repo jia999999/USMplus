@@ -181,3 +181,11 @@ test('roulettes : à la place des pieds, avec ou sans frein', () => {
   const s = C.draw({ ...p, roues: 'avant' }, { w: 300, h: 200, feet: [0, 0, 3, 3] }).svg; assert.ok(!/NaN|undefined/.test(s)); assert.equal(s.split('matrix(').length - 1, 6); assert.equal(C.name('s|roulette-frein'), 'Roulette avec frein');
   const st = { 's|boule': 60, 's|connecteur': 200, 't|350|': 40, 't|750|': 40, 'p|Noir|35|75|': 12, 'p|Noir|35|35|': 8, 's|roulette': 9 }; assert.ok(C.suggest(st, {}).list.every(i => !i.parts['s|roulette']));
 });
+test('pots de fleur : seulement dans un panneau plante à plat, avec la place dessous', () => {
+  const F = 'Vert|plante', p = (x = {}) => ({ cols: [75], rows: [35, 35], D: 35, off: {}, hide: [], faces: { 'h:0:0': F, 'h:0:1': F, 'h:0:2': F }, pots: { '0:0:0': 'terracotta', '0:1:0': 'terracotta', '0:1:2': 'basalte', '0:1:3': 'basalte', '0:2:1': 'basalte', '0:2:0': 'rose' }, ...x }), n = x => { const c = C.calc(p(x)); return [c['s|pot-terracotta'] || 0, c['s|pot-basalte'] || 0]; };
+  assert.deepEqual(n(), [1, 2]); assert.deepEqual(n({ rows: [15, 35] }), [0, 1]); assert.deepEqual(n({ faces: { 'h:0:1': 'Vert', 'h:0:2': F } }), [0, 1]);
+  assert.deepEqual(n({ faces: { 'h:0:1': F, 'h:0:2': F, 'p:0:0:0': 'Vert|plateau' } }), [0, 1]); assert.deepEqual(n({ off: { '0:1': 1 } }), [1, 1]);
+  for (const x of [p(), p({ off: { '0:0': 1 } })]) assert.ok(!/NaN|undefined/.test(C.draw(x, { w: 300, h: 200 }).svg));
+  const t = C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p({ pots: { '0:1:0': 'basalte', x: 'basalte', '0:1:1': 'toString' } }) }] }).projets[0].plan.pots; assert.deepEqual(t, { '0:1:0': 'basalte' });
+  assert.deepEqual(C.suivre({}, p({ pots: {} }), p({ pots: { '0:2:0': 'basalte' } })), { 's|pot-basalte': 1 }); assert.equal(C.name('s|pot-basalte'), 'Pot basalte');
+});
