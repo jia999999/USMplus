@@ -91,9 +91,9 @@ const feet = parts => ['pied', 'pied-angle', 'roulette', 'roulette-frein'].map(k
 const drawing = (plan, w, h, o = {}) => { const d = C.draw(plan, { w, h, ...o }); return `<svg class="dr" viewBox="0 0 ${w} ${h}" aria-hidden="true"><g transform="${d.pos(w, h)}">${d.svg}</g></svg>`; };
 // Dessin dont les portes s'ouvrent au doigt. L'ouverture n'est pas enregistrée : changer de meuble referme tout
 const OUV = { id: '', t: {}, vise: {}, vue: null, raf: 0 };
-const avecPortes = (id, plan, w, h, o) => { if (OUV.id !== id) { cancelAnimationFrame(OUV.raf); Object.assign(OUV, { id, t: {}, vise: {}, raf: 0 }); } const l = C.portes(plan); OUV.liste = l; if (!l.length) { OUV.vue = null; return drawing(plan, w, h, o); }
+const avecPortes = (id, plan, w, h, o) => { if (OUV.id !== id) { cancelAnimationFrame(OUV.raf); Object.assign(OUV, { id, t: {}, vise: {}, raf: 0 }); } const po = C.portes(plan), ti = C.tiroirs(plan), l = [...po, ...ti]; OUV.liste = l; if (!l.length) { OUV.vue = null; return drawing(plan, w, h, o); }
   OUV.vue = () => drawing(plan, w, h, { ...o, clic: true, ouvert: Object.fromEntries(Object.entries(OUV.t).map(([k, x]) => [k, x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2])) });
-  return `<div class="portes">${OUV.vue()}</div><div class="row soft" style="font-size:14px;margin-top:6px"><span>Touche une porte pour l’ouvrir.</span>${l.length > 1 ? `<button class="link" data-a="portes" style="font-size:14px">${toutes()}</button>` : ''}</div>`; };
+  return `<div class="portes">${OUV.vue()}</div><div class="row soft" style="font-size:14px;margin-top:6px"><span>${!ti.length ? 'Touche une porte pour l’ouvrir.' : !po.length ? 'Touche un plateau pour le sortir.' : 'Touche une porte ou un plateau.'}</span>${l.length > 1 ? `<button class="link" data-a="portes" style="font-size:14px">${toutes()}</button>` : ''}</div>`; };
 const toutes = () => OUV.liste.every(k => OUV.vise[k]) ? 'Tout fermer' : 'Tout ouvrir';
 // Passe d'un dessin au suivant sans recréer ses éléments : une image recréée à chaque pas disparaîtrait le temps de se recharger
 function morph(a, b) { for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name); for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
@@ -105,9 +105,12 @@ function morph(a, b) { for (const { name } of [...a.attributes]) if (!b.hasAttri
   const p = A.slice(n, A.length - m), q = B.slice(n, B.length - m); if (!p.length && !q.length) return; const fin = m ? A[A.length - m] : null, kp = p.map(cle), kq = q.map(cle), poids = e => e.tagName === 'image' || e.dataset.v ? 1e4 : 1, W = q.length + 1, T = new Float64Array((p.length + 1) * W);
   for (let i = p.length - 1; i >= 0; i--) for (let j = q.length - 1; j >= 0; j--) T[i * W + j] = Math.max(T[(i + 1) * W + j], T[i * W + j + 1], kp[i] === kq[j] ? T[(i + 1) * W + j + 1] + poids(p[i]) : 0);
   let i = 0, j = 0; while (i < p.length || j < q.length) if (i < p.length && j < q.length && kp[i] === kq[j] && T[i * W + j] === T[(i + 1) * W + j + 1] + poids(p[i])) morph(p[i++], q[j++]); else if (j < q.length && (i === p.length || T[i * W + j] === T[i * W + j + 1])) a.insertBefore(q[j++], i < p.length ? p[i] : fin); else p[i++].remove(); }
+const porteDe = k => 'f:' + k.split(':').slice(1, 3).join(':');
 function bouge() { cancelAnimationFrame(OUV.raf); const b = document.querySelector('[data-a=portes]'); if (b) b.textContent = toutes(); let avant = 0; const net = matchMedia('(prefers-reduced-motion:reduce)').matches;
   const pas = now => { const d = net ? 1 : avant ? Math.min(.12, (now - avant) / 520) : .02; avant = now; let encore = false;
-    for (const k of OUV.liste) { const but = OUV.vise[k] ? 1 : 0, x = OUV.t[k] || 0; if (x !== but) { OUV.t[k] = but > x ? Math.min(1, x + d) : Math.max(0, x - d); if (OUV.t[k] !== but) encore = true; } }
+    for (const k of OUV.liste) { const but = OUV.vise[k] ? 1 : 0, x = OUV.t[k] || 0; if (x !== but) {
+      // la porte d'abord, le plateau ensuite ; et l'inverse pour refermer
+      if (but ? k[0] === 'p' && OUV.liste.includes(porteDe(k)) && (OUV.t[porteDe(k)] || 0) < 1 : k[0] === 'f' && OUV.liste.some(q => q[0] === 'p' && porteDe(q) === k && OUV.t[q] > 0)) { encore = true; continue; } OUV.t[k] = but > x ? Math.min(1, x + d) : Math.max(0, x - d); if (OUV.t[k] !== but) encore = true; } }
     const z = document.querySelector('#view .portes'); if (!z || !OUV.vue) return; const neuf = document.createElement('div'); neuf.innerHTML = OUV.vue(); morph(z.firstElementChild, neuf.firstElementChild); if (encore) OUV.raf = requestAnimationFrame(pas); };
   OUV.raf = requestAnimationFrame(pas); }
 // Écran large : deux colonnes (.g à gauche, .d à droite). Sur téléphone ces blocs n'existent pas pour l'affichage (display:contents).
@@ -452,7 +455,7 @@ const A = {
   tring: k => { const P = U.build.plan, l = P.tringles || []; P.tringles = l.includes(k) ? l.filter(x => x !== k) : [...l, k]; if (!P.tringles.length) delete P.tringles; render(); },
   roues: v => { const P = U.build.plan; if (C.ROUES.includes(v)) P.roues = v; else delete P.roues; render(); },
   pot: k => { const P = U.build.plan, l = ['', ...Object.keys(C.POTS)], p = { ...P.pots }, v = l[(l.indexOf(p[k] || '') + 1) % l.length]; if (v) p[k] = v; else delete p[k]; if (Object.keys(p).length) P.pots = p; else delete P.pots; render(); },
-  porte: k => { OUV.vise[k] = !OUV.vise[k]; bouge(); }, portes: () => { const o = !OUV.liste.every(k => OUV.vise[k]); for (const k of OUV.liste) OUV.vise[k] = o; bouge(); },
+  porte: k => { OUV.vise[k] = !OUV.vise[k]; if (k[0] === 'f' && !OUV.vise[k]) for (const q of OUV.liste) if (q[0] === 'p' && porteDe(q) === k) OUV.vise[q] = false; if (k[0] === 'p' && OUV.vise[k] && OUV.liste.includes(porteDe(k))) OUV.vise[porteDe(k)] = true; bouge(); }, portes: () => { const o = !OUV.liste.every(k => OUV.vise[k]); for (const k of OUV.liste) OUV.vise[k] = o; bouge(); },
   typeporte: v => { const B = U.build, P = B.plan, [c, r] = B.cell, k = `f:${c}:${r}`, pk = C.plateauBas(P, c, r), F = P.faces, av = (F[k] || '').split('|')[0], col = v && C.faceOk(P, k, v, B.col) ? B.col : av; if (!v) delete F[k]; else F[k] = col + '|' + v;
     if (v === 'coulissante' && /\|tablette/.test(F[pk] || '')) { delete F[pk]; toast('La tablette du bas est remplacée par le plateau de la porte.'); } render(); if (v === 'coulissante') { const f = C.facesOf(c, r); if (!F[f.gauche] || !F[f.droite]) toast('Pense aux parois de gauche et de droite : les glissières s’y fixent.'); } },
   platporte: () => { const B = U.build, F = B.plan.faces, [c, r] = B.cell, pk = C.plateauBas(B.plan, c, r); if (F[`f:${c}:${r}`].split('|')[0] === B.col) delete F[pk]; else F[pk] = B.col + '|plateau'; render(); },

@@ -207,3 +207,8 @@ test('porte coulissante : une porte, un plateau et un jeu de fixations', () => {
   for (const h of [17.5, 25, 35]) for (const x of [0, .3, 1]) { const o = C.draw(p({ rows: [h, 35] }), { w: 350, h: 240, clic: true, ouvert: { 'f:0:0': x } }); assert.ok(!/NaN|undefined|Infinity/.test(o.svg)); assert.ok(o.gw <= 351 && o.gh <= 241); }
   assert.equal(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p() }] }).projets[0].plan.faces['f:0:0'], 'Rouge|coulissante');
 });
+test('plateaux seuls : lesquels sortent, et le dessin tient dans son cadre', () => {
+  const p = { cols: [75, 50], rows: [35, 35], D: 50, off: {}, hide: [], faces: { 'p:0:0:0': 'Rouge|plateau', 'p:0:0:2': 'Rouge|plateau avant', 'p:1:0:1': 'Rouge|tablette', 'f:1:1': 'Rouge|porte', 'p:1:1:0': 'Bleu|plateau', 'f:0:1': 'Rouge|coulissante', 'p:0:1:2': 'Bleu|plateau' } };
+  assert.deepEqual(C.tiroirs(p).sort(), ['p:0:0:0', 'p:0:0:2', 'p:1:1:0']); assert.deepEqual(C.tiroirs({ ...p, faces: { ...p.faces, 'f:0:0': 'Rouge' } }), ['p:1:1:0']);
+  for (const x of [0, .4, 1]) { const o = C.draw(p, { w: 350, h: 240, clic: true, ouvert: Object.fromEntries([...C.tiroirs(p), ...C.portes(p)].map(k => [k, x])) }); assert.ok(!/NaN|undefined|Infinity/.test(o.svg)); assert.ok(o.gw <= 351 && o.gh <= 241); }
+});
