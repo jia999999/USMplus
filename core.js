@@ -386,10 +386,11 @@ const Core = (() => {
   function ecarts(parts, plan) {
     const r = { nombre: [], type: [] }, L = {}, D = {}, seul = /^a\||^s\|(pied|pied-angle|connecteur-boule|support-penderie)$/;
     for (const [o, src] of [[L, parts], [D, calc(plan)]]) for (const i in src) if (src[i] && !seul.test(i)) { const j = i.replace(/^(t\|\d+\|)trou$/, '$1').replace(/\|abîmé$/, '|'); o[j] = (o[j] || 0) + src[i]; }
-    const mur = i => i[0] === 'p' && !/\|(porte|plateau|tablette)[^|]*$/.test(i), groupe = i => i.split('|').slice(0, 4).join('|') + '|', tous = sorted([...new Set([...Object.keys(L), ...Object.keys(D)])]), vus = new Set();
+    const mur = i => i[0] === 'p' && !/\|(porte|plateau|tablette)[^|]*$/.test(i), groupe = i => i.split('|').slice(0, 4).join('|') + '|', tous = sorted([...new Set([...Object.keys(L), ...Object.keys(D)])]);
     for (const i of tous) { if (!mur(i)) { if ((L[i] || 0) !== (D[i] || 0)) r.nombre.push([i, L[i] || 0, D[i] || 0]); continue; }
-      const g = groupe(i); if (!vus.has(g)) { vus.add(g); const t = o => tous.filter(j => mur(j) && groupe(j) === g).reduce((a, j) => a + (o[j] || 0), 0); if (t(L) !== t(D)) r.nombre.push([g, t(L), t(D)]); }
-      if (i !== g && (L[i] || 0) !== (D[i] || 0)) r.type.push([i, L[i] || 0, D[i] || 0]); }
+      // chaque type garde sa ligne ; « type » seulement quand le total de cette taille est bon
+      const g = groupe(i), t = o => tous.filter(j => mur(j) && groupe(j) === g).reduce((a, j) => a + (o[j] || 0), 0), bon = t(L) === t(D);
+      if ((L[i] || 0) !== (D[i] || 0) && (!bon || i !== g)) r[bon ? 'type' : 'nombre'].push([i, L[i] || 0, D[i] || 0]); }
     return r;
   }
   const partsOf = p => p.fixe || (p.plan ? calc(p.plan) : {});
