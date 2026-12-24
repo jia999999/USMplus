@@ -191,7 +191,7 @@ const SUG = (() => { const got = new Map(), wait = new Set(); let w = null, dead
     w.onmessage = e => done(...e.data); w.onerror = () => { dead = true; w = null; wait.clear(); if (U.tab === 'projets' && !U.build && !U.p) render(); }; } catch { dead = true; } };
   return (fn, a) => { const k = fn + JSON.stringify(a); if (got.has(k)) return got.get(k); if (!wait.has(k)) { wait.add(k); if (!w && !dead) start(); if (w) w.postMessage([k, fn, a]); else setTimeout(() => done(k, run(fn, a)), 30); } return null; }; })();
 const MAXI = { W: ['Largeur', [50, 75, 100, 125, 150, 200]], H: ['Hauteur', [40, 50, 75, 100, 150]], D: ['Profondeur', [25, 35, 50]] };
-const stockFor = () => { const m = S.meubles.find(x => x.id === U.dem); return C.clean(C.add(U.keep ? C.fit(S.projets.reduce((a, p) => C.add(a, C.partsOf(p)), {}), S.libre).left : S.libre, m ? m.parts : {})); };
+const stockFor = () => { const m = S.meubles.find(x => x.id === U.dem && !(U.keep && S.projets.some(p => (p.demonte || []).includes(x.id)))); return C.clean(C.add(U.keep ? C.fit(S.projets.reduce((a, p) => C.add(a, C.partsOf(p)), {}), S.libre).left : S.libre, m ? m.parts : {})); };
 const lackTxt = l => Object.entries(l).map(([k, n]) => n + ' × ' + C.name(k).toLowerCase()).join(', ');
 const traits = i => { const v = Object.entries(i.plan.faces), col = [...new Set(v.map(([, x]) => x.split('|')[0]))], n = v.filter(([, x]) => /porte/.test(x)).length;
   return [col.map(c => c.toLowerCase()).join(' et '), n && pl(n, 'porte'), v.some(([k, x]) => k[0] === 'b' && /trou/.test(x)) && 'fond troué'].filter(Boolean).join(', '); };
@@ -232,7 +232,7 @@ const tubeLack = l => { const o = {}; for (const i in l) { const p = C.parse(i);
 function vProjet(p) {
   const st = C.projectState(S, p.id), n = C.sum(st.lack), ids = C.sorted(Object.keys(st.lack)), miss0 = Object.keys(st.lack0);
   const pip = (i, ko) => { const q = C.parse(i); return q.fam === 't' ? `<span class="${ko ? 'ko' : ''}" style="height:${Math.round(q.len / 750 * 105)}px">${q.v ? slots(q.len, 1) : ''}</span>` : q.fam === 'p' ? `<span class="${ko ? 'ko' : ''}" style="width:${Math.round(q.b * .55)}px;height:${Math.round(q.a * .55)}px;background:${C.tint(q.col)?.[0]};box-shadow:${ko ? 'none' : 'inset 0 0 0 1px rgba(23,24,26,.2)'}"></span>` : i === 's|connecteur' && !ko ? '<span class="cn"></span>' : /^s.pied/.test(i) && !ko ? `<span class="pd${i === 's|pied' ? '' : ' angle'}"></span>` : `<span class="bl ${ko ? 'ko' : ''}"></span>`; };
-  const cand = S.meubles.map(m => ({ m, g: miss0.map(i => [i, Math.min(m.parts[i] || 0, st.lack0[i])]).filter(x => x[1]) })).filter(x => x.g.length || (p.demonte || []).includes(x.m.id)).sort((a, b) => b.g.reduce((s, x) => s + x[1], 0) - a.g.reduce((s, x) => s + x[1], 0)).slice(0, 8);
+  const cand = S.meubles.map(m => ({ m, g: miss0.map(i => [i, Math.min(m.parts[i] || 0, st.lack0[i])]).filter(x => x[1]) })).filter(x => x.g.length || (p.demonte || []).includes(x.m.id)).filter(x => (p.demonte || []).includes(x.m.id) || !st.pris.has(x.m.id)).sort((a, b) => b.g.reduce((s, x) => s + x[1], 0) - a.g.reduce((s, x) => s + x[1], 0)).slice(0, 8);
   const ok = C.clean(C.sorted(Object.keys(st.need)).reduce((o, i) => (o[i] = st.need[i] - (st.lack[i] || 0), o), {})), k = S.projets.indexOf(p);
   return `<div class="duo projet"><div class="g"><button class="link" data-a="p" data-v="" style="margin-top:-12px">‹ Projets</button><h1>${esc(p.nom)}</h1>${p.plan ? `<div class="soft" style="margin-top:4px">${dimTxt(p.plan)}</div>${drawing(p.plan, 350, 240, { lack: tubeLack(st.lack), feet: feet(st.need) })}` : ''}
   <div class="row wrap" style="margin-top:12px;gap:8px;justify-content:flex-start"><button class="btn" data-a="shape-p" data-v="${p.id}">${p.plan ? 'Modifier le dessin' : 'Dessiner'}</button><button class="btn" data-a="pedit" data-v="${p.id}">Modifier les pièces</button></div></div><div class="d">
@@ -240,7 +240,7 @@ function vProjet(p) {
   ${ids.map(i => { const need = st.need[i], ko = st.lack[i], big = need > 24; return `<div class="need"><div class="pips">${big ? pip(i, 1) : Array.from({ length: need }, (_, j) => pip(i, j >= need - ko)).join('')}</div><div>${esc(C.name(i))}<small class="bad">il en manque ${ko} sur ${need}</small></div></div>`; }).join('')}
   ${n ? `<button class="btn" style="margin-top:14px" data-a="buy" data-v="${p.id}">Copier la liste d'achats</button>` : ''}
   ${cand.length ? `<div class="sec"><h2>Et si je démonte…</h2><div class="cards">${cand.map(({ m, g }) => { const on = (p.demonte || []).includes(m.id); return `<button class="card${on ? ' on' : ''}" data-a="dem" data-v="${m.id}" aria-pressed="${on}"><b>${esc(m.nom)}</b>${g.map(([i, q]) => `${q} × ${esc(C.name(i).toLowerCase())}`).join('<br>')}</button>`; }).join('')}</div></div>` : ''}
-  <button class="btn big dark" style="margin-top:22px" data-a="monter" data-v="${p.id}" ${n || !C.sum(st.need) ? 'disabled' : ''}>C'est monté</button>
+  <button class="btn big dark" style="margin-top:22px" data-a="monter" data-v="${p.id}" ${n || !C.sum(st.need) || C.sum(st.attend) ? 'disabled' : ''}>C'est monté</button>${!n && C.sum(st.attend) ? '<small style="display:block;margin-top:8px">Monte d’abord le projet qui démonte un meuble : ce projet-ci utilise des pièces qui en viennent.</small>' : ''}
   ${C.sum(ok) ? `<div class="sec"><h2>Déjà disponibles</h2><div style="margin-top:12px">${composition(ok)}</div></div>` : ''}
   <div class="row" style="margin-top:22px">${k ? `<button class="link" data-a="up" data-v="${p.id}">Passer en priorité</button>` : '<span></span>'}<button class="link bad" data-a="pdel" data-v="${p.id}">Supprimer le projet</button></div></div></div>`;
 }
@@ -249,7 +249,7 @@ function vProjet(p) {
 const LENS = [...C.TUBES].reverse().map(x => x / 10);
 const sel = (k, i, v, lab) => `<select data-b="${k}" data-i="${i}" aria-label="${lab}">${[...new Set([...LENS, v])].sort((a, b) => a - b).map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${fr(x)}</option>`).join('')}</select>`;
 function vBuild() {
-  const B = U.build, P = B.plan, [c, r] = B.cell, off = P.off[`${c}:${r}`], f = C.facesOf(c, r), need = C.calc(P), have = B.kind === 'm' ? null : S.libre, lack = have ? C.lacking(need, have) : {}, n = C.sum(lack);
+  const B = U.build, P = B.plan, [c, r] = B.cell, off = P.off[`${c}:${r}`], f = C.facesOf(c, r), need = C.calc(P), dp = B.kind === 'm' ? null : C.dispo(S, B.id), have = dp && dp.have, avantLui = dp && dp.before.length, la = have ? C.sum(C.lacking(need, S.libre)) : 0, lack = have ? C.lacking(need, have) : {}, n = C.sum(lack);
   const lab = { bas: 'Dessous', haut: 'Dessus', fond: 'Fond', gauche: 'Gauche', droite: 'Droite', facade: 'Façade' };
   const rows = P.rows.map((_, i) => P.rows.length - 1 - i);
   return `<div class="duo dessin"><div class="g"><div class="row"><button class="link" data-a="bcancel" style="margin-top:-12px">Annuler</button></div><h1>${B.kind === 'm' ? 'Forme du meuble' : 'Dessine ton meuble'}</h1>
@@ -257,7 +257,7 @@ function vBuild() {
   <div data-tubes style="cursor:pointer">${drawing(P, 350, 230, { lack: tubeLack(lack), feet: feet(need), pick: true })}</div>
   <small style="display:block;margin-top:8px">Touche un tube ou une boule du dessin pour l’enlever. Touche le pointillé pour le remettre.${B.kind === 'm' ? (suit(S.meubles.find(x => x.id === B.id)) ? ' La liste de pièces suivra le dessin.' : ' Ce dessin ne change pas la liste de pièces du meuble.') : ''}</small>
   <div class="soft" style="margin-top:6px">${dimTxt(P)} : ${pl(need['s|boule'] || 0, 'boule')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 't'))), 'tube')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 'p'))), 'panneau').replace('panneaus', 'panneaux')}</div>
-  ${have ? `<b class="${n ? 'bad' : ''}">${n ? 'Il manque ' + pl(n, 'pièce') + ' en stock libre' : 'Tout est en stock libre'}</b>` : ''}
+  ${have ? `<b class="${n ? 'bad' : ''}">${!n ? 'Tout est en stock libre' : !la ? `Tout est en stock, mais ${pl(n, 'pièce')} ${n > 1 ? 'sont réservées' : 'est réservée'} par tes autres projets` : 'Il manque ' + pl(n, 'pièce') + (avantLui ? ', une fois tes autres projets servis' : '')}</b>` : ''}
   </div><div class="d"><div class="sec"><h2>Cases, vues de face (cm)</h2><small>Touche une case pour la choisir, encore une fois pour l’enlever, et + pour la remettre.</small><div class="grid" style="grid-template-columns:70px repeat(${P.cols.length},minmax(62px,1fr))">
   ${rows.map(i => sel('rows', i, P.rows[i], 'Hauteur de l’étage ' + (i + 1)) + P.cols.map((_, j) => { const o = P.off[`${j}:${i}`], on = j === c && i === r; return `<button class="cell${o ? ' off' : ''}${on ? ' on' : ''}" data-a="cell" data-v="${j}:${i}" aria-pressed="${on}" aria-label="Colonne ${j + 1}, étage ${i + 1}${o ? ', vide : ajouter' : on ? ' : enlever' : ''}">${o ? '+' : on ? '×<small>Enlever</small>' : ''}</button>`; }).join('')).join('')}
   <span></span>${P.cols.map((w, j) => sel('cols', j, w, 'Largeur de la colonne ' + (j + 1))).join('')}</div>
@@ -373,7 +373,7 @@ const A = {
   dem: v => { const p = S.projets.find(x => x.id === U.p), d = new Set(p.demonte || []); d.has(v) ? d.delete(v) : d.add(v); p.demonte = [...d]; undo = null; save(); render(); },
   buy: v => { const st = C.projectState(S, v), p = S.projets.find(x => x.id === v); clip(`${p.nom}, pièces à acheter :\n` + C.sorted(Object.keys(st.lack)).map(i => `- ${st.lack[i]} × ${C.name(i)}`).join('\n'), 'Liste copiée'); },
   monter: v => { const p = S.projets.find(x => x.id === v), d = S.meubles.filter(m => (p.demonte || []).includes(m.id)); sheet(`<h2>« ${esc(p.nom)} » est monté ?</h2><p>Ses pièces sortent du stock et il rejoint tes meubles.${d.length ? ` ${esc(d.map(m => m.nom).join(' et '))} ${d.length > 1 ? 'seront démontés' : 'sera démonté'}, le reste des pièces retourne au stock.` : ''}</p><button class="btn big dark" data-a="monok" data-v="${v}">Oui, c'est monté</button>`); },
-  monok: v => { const p = S.projets.find(x => x.id === v), st = C.projectState(S, v); close(); if (C.sum(st.lack)) return toast('Il manque maintenant des pièces pour ce projet.'); const id = uid('m');
+  monok: v => { const p = S.projets.find(x => x.id === v), st = C.projectState(S, v); close(); if (C.sum(st.lack) || C.sum(st.attend)) return toast('Il manque maintenant des pièces pour ce projet.'); const id = uid('m');
     change(`${p.nom} monté`, () => { for (const m of S.meubles.filter(m => (p.demonte || []).includes(m.id))) S.libre = C.add(S.libre, m.parts); const gone = p.demonte || []; S.meubles = S.meubles.filter(m => !gone.includes(m.id)); S.libre = C.add(S.libre, st.need, -1);
       S.meubles.unshift({ id, nom: p.nom, plan: p.plan, parts: C.clean(st.need) }); S.projets = S.projets.filter(x => x !== p); S.projets.forEach(x => x.demonte = (x.demonte || []).filter(y => !gone.includes(y))); U.m = id; U.p = null; U.tab = 'meubles'; }); scrollTo(0, 0); },
   up: v => change('Ordre des projets changé', () => { const i = S.projets.findIndex(x => x.id === v); S.projets.unshift(...S.projets.splice(i, 1)); }),
@@ -389,11 +389,10 @@ const A = {
     // supprimé entre-temps sur un autre appareil : le dessin n'est pas perdu, il devient un projet
     if (B.kind !== 'new' && !(B.kind === 'm' ? S.meubles : S.projets).some(x => x.id === B.id)) B.kind = 'new';
     if (B.kind === 'm') { U.tab = 'meubles'; U.m = B.id; change(`${nom} dessiné`, () => { const m = S.meubles.find(x => x.id === B.id); m.nom = nom; m.plan = plan; if (ids.length) { m.parts = C.clean(C.add(m.parts, diff)); if (stock) S.libre = C.add(S.libre, diff, -1); } }); }
-    else if (B.kind === 'p') change(`${nom} redessiné`, () => { const p = S.projets.find(x => x.id === B.id), touched = JSON.stringify(plan) !== B.was; p.nom = nom; p.plan = plan;
-      // seuls des tubes ont changé : on corrige la liste au lieu de la recalculer entièrement
-      const was = JSON.parse(B.was), same = JSON.stringify({ ...was, hide: 0 }) === JSON.stringify({ ...plan, hide: 0 });
-      if (touched && p.fixe && same) { const a = C.calc(was), b = C.calc(plan); for (const i of new Set([...Object.keys(a), ...Object.keys(b)])) if (i !== 's|pied' || sol(was) !== sol(plan)) p.fixe[i] = Math.max(0, (p.fixe[i] || 0) + C.ecart(i, p.fixe, a, b)); p.fixe = C.clean(p.fixe); }
-      else if (touched) delete p.fixe; });
+    else if (B.kind === 'p') change(`${nom} redessiné`, () => { const p = S.projets.find(x => x.id === B.id), touched = JSON.stringify(plan) !== B.was, dessine = !!p.plan; p.nom = nom; p.plan = plan;
+      // la liste suit le dessin par différence, comme pour un meuble : les ajustements faits à la main restent.
+      // Un projet qui avait une liste sans dessin la garde telle quelle (listes de l'Excel)
+      const was = JSON.parse(B.was); if (touched && p.fixe && dessine) p.fixe = C.clean(C.add(p.fixe, C.suivre(p.fixe, was, plan, JSON.stringify({ ...was, hide: 0 }) !== JSON.stringify({ ...plan, hide: 0 }) || sol(was) !== sol(plan)))); });
     else { const id = uid('p'); U.p = id; change(`Projet ${nom} créé`, () => S.projets.push({ id, nom, plan, demonte: [] })); } scrollTo(0, 0); },
   // un appui sélectionne la case, un second l'enlève ; un appui sur une case vide la remet
   cell: v => { const B = U.build, same = B.cell.join(':') === v; B.cell = v.split(':').map(Number); if (same || B.plan.off[v]) return A.celloff(); render(); }, celloff: () => { const B = U.build, k = B.cell.join(':'); if (B.plan.off[k]) delete B.plan.off[k]; else if (C.cells(B.plan).length > 1) B.plan.off[k] = 1; else return toast('Il faut garder au moins une case.'); render(); },

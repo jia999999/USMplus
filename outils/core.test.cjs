@@ -156,3 +156,10 @@ test('pièces à chercher : manque des projets réuni, et liste en plus', () => 
   assert.deepEqual(C.recu(S, [{ id: 's|boule', n: 6 }]).cherche, S.cherche); assert.deepEqual(C.recu(S, [{ id: 's|boule', n: 8 }]).cherche, { 's|boule': 1, 'a|Lampe': 1 }); assert.deepEqual(C.recu(S, [{ id: 's|boule', n: 5 }, { id: 's|boule', n: 5 }]), { libre: { 's|boule': 13 }, cherche: { 'a|Lampe': 1 } });
   assert.deepEqual(C.tidy({ ...S, cherche: { 's|boule': 2, x: 1, 't|350|': -1, 'p|Noir|35|35|': 'a' } }).cherche, { 's|boule': 2 }); assert.equal('cherche' in C.tidy({ libre: {}, meubles: [], projets: [] }), false);
 });
+test('meubles démontés : comptés une seule fois, avant de réserver le stock', () => {
+  const X = { id: 'x', nom: 'X', parts: { 's|boule': 12 } }, P = (id, dem) => ({ id, nom: id, plan: null, fixe: { 's|boule': 8 }, demonte: dem }), S = (libre, ...projets) => ({ libre: { 's|boule': libre }, meubles: [X], projets });
+  const deux = S(0, P('a', ['x']), P('b', ['x'])); assert.equal(C.manques(deux)['s|boule'].n, 4); assert.deepEqual(C.projectState(deux, 'a').lack, {}); assert.deepEqual(C.projectState(deux, 'b').lack, { 's|boule': 4 });
+  assert.deepEqual(C.manques(S(8, P('a', ['x']), P('b', []))), {}); assert.deepEqual(C.projectState(S(4, P('a', ['x']), P('b', [])), 'b').attend, { 's|boule': 4 });   // b attend que x soit démonté pour a
+  assert.deepEqual(C.dispo(S(8, P('a', ['x']), P('b', []))).have, { 's|boule': 4 }); assert.equal(C.projectState(S(0), 'z'), null);
+});
+test('enlever un tube quand la liste a des fendus', () => { const p = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: {} }; assert.deepEqual(C.suivre({ 't|750|trou': 4 }, p, { ...p, hide: ['w:0:0:0'] }), { 't|750|trou': -1 }); assert.deepEqual(C.suivre({ 't|750|': 1, 't|750|trou': 4 }, p, { ...p, hide: ['w:0:0:0', 'w:0:0:1'] }), { 't|750|': -1, 't|750|trou': -1 }); });
