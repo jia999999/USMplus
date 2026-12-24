@@ -227,3 +227,12 @@ test('mécanisme de porte abattante : dans les meubles, pas dans les projets', (
   const un = p({ faces: { 'f:0:0': 'Rouge|porte', 'f:1:0': 'Rouge|coulissante' } }), l = C.calcMeuble(p()); assert.equal(C.suivre(l, p(), un, true, true)[M], -1); assert.equal(C.suivre(l, p(), un)[M], undefined);
   assert.deepEqual(C.ecarts(l, p(), true), { nombre: [], type: [] }); assert.deepEqual(C.ecarts(C.calc(p()), p()), { nombre: [], type: [] });
 });
+
+test('mécanisme de porte abattante : il tient à tous les angles, et n\'apparaît que porte ouverte', () => {
+  const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]); let avant = -99;
+  for (let i = 0; i <= 90; i++) { const { P, F, B } = C.brasPose(i * Math.PI / 180);
+    assert.ok(Math.abs(d(P, B) - C.BRAS.bielle) < 1e-6, 'bielle à ' + i); assert.ok(Math.abs(d(F, B) - C.BRAS.levier) < 1e-6, 'levier à ' + i);
+    assert.ok(B[0] > avant, 'le levier avance toujours'); avant = B[0]; }   // donc les ressorts se tendent en ouvrant
+  const p = v => ({ cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'f:0:0': v } }), svg = (v, o) => C.draw(p(v), { w: 300, h: 300, ouvert: { 'f:0:0': o } }).svg.split('#u-bras').length;
+  assert.equal(svg('Blanc|porte', 0), 1); assert.ok(svg('Blanc|porte', .5) > 1); assert.ok(!/NaN|undefined/.test(C.draw(p('Blanc|porte'), { w: 300, h: 300, ouvert: { 'f:0:0': .01 } }).svg));
+  assert.equal(svg('Verre|porte', 1), 1); assert.equal(svg('Blanc|coulissante', 1), 1); });
