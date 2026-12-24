@@ -189,3 +189,9 @@ test('pots de fleur : seulement dans un panneau plante à plat, avec la place de
   const t = C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p({ pots: { '0:1:0': 'basalte', x: 'basalte', '0:1:1': 'toString' } }) }] }).projets[0].plan.pots; assert.deepEqual(t, { '0:1:0': 'basalte' });
   assert.deepEqual(C.suivre({}, p({ pots: {} }), p({ pots: { '0:2:0': 'basalte' } })), { 's|pot-basalte': 1 }); assert.equal(C.name('s|pot-basalte'), 'Pot basalte');
 });
+test('portes ouvertes : dessin seulement, toutes les ouvertures', () => {
+  const p = { cols: [75, 50], rows: [35, 35], D: 35, off: {}, hide: [], faces: { 'f:0:0': 'Rouge|porte', 'f:1:1': 'Verre|porte', 'f:0:1': 'Rouge', 'b:0:0': 'Rouge' } };
+  assert.deepEqual(C.portes(p).sort(), ['f:0:0', 'f:1:1']); const avant = JSON.stringify(p), d = ouvert => C.draw(p, { w: 350, h: 240, feet: [6, 0], clic: true, ouvert }), a = d({});
+  for (const x of [0, .1, .5, .9, 1]) { const o = d({ 'f:0:0': x, 'f:1:1': x, 'f:0:1': 1 }); assert.ok(!/NaN|undefined|Infinity/.test(o.svg + o.pos(350, 240))); assert.ok(o.k <= a.k && o.gw <= 351 && o.gh <= 241); }
+  assert.equal(JSON.stringify(p), avant); assert.ok(!C.draw(p, { w: 350, h: 240 }).svg.includes('data-a'));
+});

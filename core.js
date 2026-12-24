@@ -178,15 +178,20 @@ const Core = (() => {
     + potDefs
     + grad('u-tube', 0, 1, ...[[0, '#54585b'], [.08, '#8e9295'], [.17, '#d3d5d6'], [.25, '#fff'], [.44, '#fff'], [.5, '#a9acae'], [.58, '#45484b'], [.7, '#4f5254'], [.8, '#8f8e8a'], [.9, '#c0bdb6'], [.96, '#8f8d89'], [1, '#4b4e50']].map(q => [...q, 1]))
     + grad('u-manque', 0, 1, ...[[0, '#8f2a05'], [.1, '#cf4310'], [.25, '#ffb594'], [.4, '#ff9c72'], [.52, '#e04f16'], [.62, '#a93207'], [.75, '#b93a0a'], [.9, '#e2622e'], [1, '#8a2804']].map(q => [...q, 1])) + '</defs>';
-  function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na, nl = 0, nb = 0] = [0, 0], pick }) {
+  // Portes d'un dessin : celles en métal basculent vers l'avant autour du bas, celles en verre pivotent autour de la gauche
+  const portes = pl => usedFaces(pl).filter(k => k[0] === 'f' && /\|porte/.test(pl.faces[k]));
+  function draw(pl, { w, h, max = 4, lack, edge = 1, pad = 7, feet: [nf, na, nl = 0, nb = 0] = [0, 0], pick, ouvert = {}, clic }) {
     const feet = nf + na + nl + nb, socle = nl + nb ? 7.2 : feet ? 3.9 : 0;   // [pieds, pieds d'angle, roulettes, roulettes à frein]
     const { W, H } = dims(pl), ox1 = pl.D * .37, oy1 = pl.D * .27, q0 = pl.D / (pl.D + 2.2 * Math.max(W, H) + 120);   // q0 : la profondeur rapetisse, comme à l'œil
     const mesPots = potsDe(pl), tete = mesPots.some(q => q[1] === pl.rows.length) ? 22 : 0;   // un pot posé tout en haut dépasse, avec sa plante
-    const k = Math.min((w - 2 * pad) / (W + ox1), (h - 2 * pad) / (H + oy1 + socle + tete || 1), max), foot = socle * k;
+    // portes ouvertes (0 à 1) : le meuble recule un peu pour que la porte tienne dans l'image
+    const battants = portes(pl).filter(i => ouvert[i] > 0).map(i => { const [, c, r] = i.split(':').map(Number), v = pl.faces[i].startsWith(VERRE + '|'), a = ouvert[i] * Math.PI * (v ? .53 : .5), l = pl.cols[c] - 1.6, h = pl.rows[r] - 2, x0 = pl.cols.slice(0, c).reduce((p, q) => p + q, 0) + .8, y0 = pl.rows.slice(0, r).reduce((p, q) => p + q, 0) + 1; return { i, c, r, v, a, l, h, x0, y0, av: (v ? l : h) * Math.sin(a) + .4 }; });
+    const mg = Math.max(0, ...battants.map(b => (ox1 + (W - b.x0) * q0) / pl.D * b.av - b.x0)), mb = Math.max(0, ...battants.map(b => (oy1 + (H - b.y0) * q0) / pl.D * b.av - b.y0 - (b.v ? 0 : b.h * Math.cos(b.a)) + 1.5 - socle));
+    const k = Math.min((w - 2 * pad) / (W + ox1 + mg), (h - 2 * pad) / (H + oy1 + socle + tete + mb || 1), max), foot = socle * k;
     const ox = ox1 * k, oy = oy1 * k, X = [0], Y = [0], R = n => Math.round(n * 10) / 10;
     pl.cols.forEach(c => X.push(X.at(-1) + c * k)); pl.rows.forEach(r => Y.push(Y.at(-1) - r * k));
     const P = (x, l, z) => { x = X[x]; l = Y[l]; return +z ? [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0] : [x, l]; };
-    const held = joints(pl), bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = pl.faces;
+    const held = joints(pl), bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = { ...pl.faces }; for (const b of battants) delete has[b.i];
     const ends = key => { const [t, a, b, z] = key.split(':'); return t === 'w' ? [P(+a, b, +z), P(+a + 1, b, +z)] : t === 'd' ? [P(a, b, 0), P(a, b, 1)] : [P(a, b, +z), P(a, +b + 1, +z)]; };
     // tube de 19 mm et boule de 25 mm
     const TW = Math.max(1.9 * k, 1.5 * edge), BW = Math.max(1.38 * k, .98 * edge), sh = n => Math.round(n * 100) / 100;
@@ -302,6 +307,22 @@ const Core = (() => {
         + face(f.facade, F1) + (out ? face(`f:${c - 1}:${r}`, F1) : '') + (is(c, r - 1) ? face(`f:${c}:${r - 1}`, F1) : '')
         + B([c, r, 0], [d, r, 0], [c, u, 0], [d, u, 0]);
     }
+    // porte ouverte : une tôle de 1,5 cm à bord plié. On ne dessine que ses côtés tournés vers nous
+    const zone = i => clic ? ` data-a="porte" data-v="${i}"` : '', at3 = (x, y, d) => { const X0 = x * k, l = -y * k, z = -d / pl.D; return [X0 + (ox + (W * k - X0) * q0) * z, l - (oy + (H * k + l) * q0) * z]; };
+    if (clic) for (const i of portes(pl)) s += `<path${zone(i)} d="${path(i in has ? corners(i) : [P(+i.split(':')[1], +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2] + 1, 0), P(+i.split(':')[1], +i.split(':')[2] + 1, 0)])}" fill="#fff" fill-opacity="0"/>`;
+    for (const b of battants.sort((p, q) => p.r - q.r || p.c - q.c)) { const { x0, y0, l, h, a } = b, sin = Math.sin(a), cos = Math.cos(a), x1 = x0 + l, fin = sh(Math.max(.4, .16 * k));
+      if (b.v) { const xl = x0 + l * cos, d = .4 + l * sin, q = [at3(x0, y0 + h, .4), at3(xl, y0 + h, d), at3(xl, y0, d), at3(x0, y0, .4)], pt = (u, v) => [0, 1].map(j => (q[0][j] * (1 - u) + q[1][j] * u) * (1 - v) + (q[3][j] * (1 - u) + q[2][j] * u) * v), bande = (u, e, o) => `<path d="${path([pt(u + .2, 0), pt(u + e + .2, 0), pt(u + e, 1), pt(u, 1)])}" fill="#fff" fill-opacity="${o}"/>`;
+        s += `<g${zone(b.i)}><path d="${path(q)}" fill="#a9cbc6" fill-opacity=".3"/>${bande(.2, .13, .34)}${bande(.4, .05, .3)}<path d="${path(q)}" stroke="#4f7d77" stroke-opacity=".7" stroke-width="${sh(Math.max(.6, .34 * k))}"/><g transform="${onto(q, l, h)}">${ferrure(l, h, 1)}</g></g>`; continue; }
+      // u : 0 à la charnière, 1 au bord libre ; e : 0 dedans, 1 dehors
+      const T = (x, u, e) => at3(x, y0 + u * h * cos - e * 1.5 * sin, .4 + u * h * sin + e * 1.5 * cos), dehors = [T(x0, 0, 1), T(x1, 0, 1), T(x1, 1, 1), T(x0, 1, 1)], dedans = [T(x1, 0, 0), T(x0, 0, 0), T(x0, 1, 0), T(x1, 1, 0)], hex = tint(...pl.faces[b.i].split('|'))[0];
+      const vu = q => (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]) < 0, pan = (q, ombre) => `<path d="${path(q)}" fill="${hex}"/>` + tone(path(q), [ombre], 1) + `<path d="${path(q)}" stroke="${INK}" stroke-opacity=".4" stroke-width="${fin}"/>`;
+      // ombre portée : sur la case du dessous, ou au sol
+      const sous = is(b.c, b.r - 1) ? [[x0, y0 - 1.6, 0], [x1, y0 - 1.6, 0], [x1, y0 - 1.6 - 8 * sin, 0], [x0, y0 - 1.6 - 8 * sin, 0]] : b.r ? null : [[x0, -socle, 0], [x1, -socle, 0], [x1, -socle, h * sin], [x0, -socle, h * sin]];
+      s += (sous ? `<path d="${path(sous.map(q => at3(...q)))}" fill="${INK}" fill-opacity="${sh(.16 * sin)}"/>` : '') + `<g${zone(b.i)}>`;
+      for (const [q, o] of [[[T(x1, 0, 1), T(x1, 0, 0), T(x1, 1, 0), T(x1, 1, 1)], 'cote'], [[T(x0, 0, 0), T(x0, 0, 1), T(x0, 1, 1), T(x0, 1, 0)], 'gauche'], [[T(x0, 1, 1), T(x1, 1, 1), T(x1, 1, 0), T(x0, 1, 0)], sin > .5 ? 'face' : 'haut']]) if (vu(q)) s += pan(q, o);
+      if (vu(dehors)) s += pan(dehors, 'face') + `<g transform="${onto(dehors, l, h)}"><image href="chrome-poignee.webp" x="${sh(l / 2 - 2.4)}" y="${sh(h - 5.2 - 2.4)}" width="4.8" height="4.8"/></g>`;
+      if (vu(dedans)) { const m = inset(dedans, Math.max(1, 1.5 * k)); s += pan(dedans, 'haut') + `<path d="${path(m)}" stroke="${INK}" stroke-opacity=".22" stroke-width="${sh(Math.max(.5, .3 * k))}"/><path d="${path(inset(dedans, Math.max(1.4, 1.9 * k)))}" stroke="#fff" stroke-opacity=".28" stroke-width="${fin}"/><g transform="${onto(dedans, l, h)}"><circle cx="${sh(l / 2)}" cy="${sh(h - 5.2)}" r="1.15" fill="#8d9396" stroke="#3f4447" stroke-width=".3"/><circle cx="${sh(l / 2)}" cy="${sh(h - 5.2)}" r=".5" fill="#4a4e51"/></g>`; }
+      s += '</g>'; }
     // pieds : aux angles du bas, ceux de devant d'abord (la vis disparaît dans la boule)
     const low = []; for (const [c, r] of cs) if (r === 0) for (const x of [c, c + 1]) for (const z of [0, 1]) if (held.has(`${x}:0:${z}`) && !low.some(q => q[0] === x && q[1] === z)) low.push([x, z]);
     if (feet) {
@@ -319,8 +340,8 @@ const Core = (() => {
     if (pick) for (const n of noeuds(pl)) if (!held.has(n)) { const [x, l, z] = n.split(':'), p = P(x, l, z), r = Math.max(BW * (+z ? 1 - q0 : 1), 3); s += `<circle data-e="s:${n}" cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r)}" fill="#fff" fill-opacity=".75" stroke="#1f4e86" stroke-width="${sh(Math.max(1.2, TW * .22))}" stroke-dasharray="${sh(r * .5)} ${sh(r * .4)}"/>`; }
     if (pick && (pl.hide || []).length) for (const key of edges({ ...pl, hide: [] }).keys()) if (pl.hide.includes(key)) { const [p, q] = ends(key), d = `M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`;
       s += `<path d="${d}" stroke="#fff" stroke-opacity=".7" stroke-width="${sh(TW * .55 + 1.4)}"/><path data-e="${key}" d="${d}" stroke="#1f4e86" stroke-width="${sh(Math.max(1.6, TW * .4))}" stroke-dasharray="${sh(TW * .9 + 1)} ${sh(TW * .8 + 1.5)}"/>`; }
-    const gw = W * k + ox, gh = -Y.at(-1) + oy + foot + tete * k;
-    return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: DEFS + s, pos: (vw, vh) => `translate(${R((vw - gw) / 2)} ${R(vh - pad - foot)})` };
+    const gw = W * k + ox + mg * k, gh = -Y.at(-1) + oy + foot + (tete + mb) * k;
+    return { k, gw: gw + 2 * pad, gh: gh + 2 * pad, svg: DEFS + s, pos: (vw, vh) => `translate(${R((vw - gw) / 2 + mg * k)} ${R(vh - pad - foot - mb * k)})` };
   }
 
   /* ---------- Objets « Autres » ----------
@@ -598,6 +619,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), ...(d.cherche ? { cherche: Object.fromEntries(Object.entries(d.cherche).filter(([i, n]) => i.length < 90 && /^[tpsa]\|./.test(i) && Number.isInteger(n) && n > 0)) } : {}), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { POTS, potOk, potsDe, dessinPot, potDefs, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { portes, POTS, potOk, potsDe, dessinPot, potDefs, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
