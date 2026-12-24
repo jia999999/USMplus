@@ -212,3 +212,11 @@ test('plateaux seuls : lesquels sortent, et le dessin tient dans son cadre', () 
   assert.deepEqual(C.tiroirs(p).sort(), ['p:0:0:0', 'p:0:0:2', 'p:1:1:0']); assert.deepEqual(C.tiroirs({ ...p, faces: { ...p.faces, 'f:0:0': 'Rouge' } }), ['p:1:1:0']);
   for (const x of [0, .4, 1]) { const o = C.draw(p, { w: 350, h: 240, clic: true, ouvert: Object.fromEntries([...C.tiroirs(p), ...C.portes(p)].map(k => [k, x])) }); assert.ok(!/NaN|undefined|Infinity/.test(o.svg)); assert.ok(o.gw <= 351 && o.gh <= 241); }
 });
+test('porte escamotable : deux tailles, une porte à elle et un mécanisme', () => {
+  const E = 'Rouge|porte escamotable', p = (x = {}) => ({ cols: [75], rows: [35, 35], D: 35, off: {}, hide: [], faces: { 'f:0:0': E, 'h:0:1': 'Rouge' }, ...x }), ok = (w, h, D, k = 'f:0:0') => C.faceOk({ cols: [w], rows: [h], D, off: {}, hide: [], faces: {} }, k, 'porte escamotable', 'Rouge'), c = C.calc(p()), t = [];
+  assert.equal(c['p|Rouge|35|75|porte escamotable'], 1); assert.equal(c['s|mecanisme-escamotable'], 1); assert.equal(C.name('p|Rouge|35|75|porte escamotable'), 'Porte 35 × 75 escamotable, rouge');
+  for (const w of [35, 39.5, 50, 75]) for (const h of [17.5, 25, 35, 39.5, 50]) for (const D of [25, 35, 50, 75]) if (ok(w, h, D)) t.push([w, h, D].join('x')); assert.deepEqual(t, ['50x35x35', '50x35x50', '75x35x35', '75x35x50']); assert.ok(!ok(75, 35, 35, 'b:0:0'));
+  assert.deepEqual(C.sizes('porte escamotable', 'Rouge'), ['35|50', '35|75']); assert.ok(!C.tringleOk(p(), 0, 0)); assert.ok(C.tringleOk(p({ faces: { 'h:0:1': 'Rouge' } }), 0, 0)); assert.ok(!C.potOk(p({ faces: { 'f:0:0': E, 'h:0:1': 'Rouge|plante' } }), 0, 1));
+  for (const x of [0, .2, .55, .8, 1]) { const o = C.draw(p(), { w: 350, h: 240, clic: true, ouvert: { 'f:0:0': x } }); assert.ok(!/NaN|undefined|Infinity/.test(o.svg)); assert.ok(o.gw <= 351 && o.gh <= 241); }
+  assert.equal(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p() }] }).projets[0].plan.faces['f:0:0'], E);
+});
