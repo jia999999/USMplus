@@ -163,3 +163,12 @@ test('meubles démontés : comptés une seule fois, avant de réserver le stock'
   assert.deepEqual(C.dispo(S(8, P('a', ['x']), P('b', []))).have, { 's|boule': 4 }); assert.equal(C.projectState(S(0), 'z'), null);
 });
 test('enlever un tube quand la liste a des fendus', () => { const p = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: {} }; assert.deepEqual(C.suivre({ 't|750|trou': 4 }, p, { ...p, hide: ['w:0:0:0'] }), { 't|750|trou': -1 }); assert.deepEqual(C.suivre({ 't|750|': 1, 't|750|trou': 4 }, p, { ...p, hide: ['w:0:0:0', 'w:0:0:1'] }), { 't|750|': -1, 't|750|trou': -1 }); });
+test('Soft Panel : tailles, places, duo retourné', () => {
+  const G = 'Soft vert', p = (x = {}) => ({ cols: [75, 39.5], rows: [35, 17.5], D: 50, off: {}, hide: [], faces: {}, ...x }), ok = (k, v = 'diagonal') => C.faceOk(p(), k, v, G);
+  assert.equal(Object.keys(C.SOFT).length, 6); assert.deepEqual(C.sizes('rond', G), ['35|35', '35|50', '35|75']);
+  for (const k of ['f:0:0', 'b:0:0', 'v:0:0', 'v:1:0']) assert.ok(ok(k), k); for (const k of ['h:0:0', 'f:1:0', 'f:0:1', 'v:0:1', 'p:0:0:0']) assert.ok(!ok(k), k); assert.ok(!ok('f:0:0', '')); assert.ok(!ok('f:0:0', 'porte'));
+  const pl = p({ faces: { 'f:0:0': G + '|lisse', 'b:0:0': G + '|vertical', 'v:0:0': G + '|rond' } }), c = C.calc(pl); assert.equal(c['p|Soft vert|35|75|vertical'], 2); assert.equal(c['p|Soft vert|35|50|rond'], 1);
+  assert.equal(C.name('p|Soft vert|35|75|vertical'), 'Soft Panel duo 35 × 75, vert / vert clair'); assert.equal(C.name('p|Soft gris foncé|35|35|rond'), 'Soft Panel 35 × 35, gris foncé, rond');
+  assert.deepEqual(C.tidy({ libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: { ...pl, faces: { ...pl.faces, 'v:1:0': 'Soft vert|n importe' } } }] }).projets[0].plan.faces, pl.faces); assert.ok(!/NaN|undefined/.test(C.draw(pl, { w: 300, h: 200 }).svg));
+  const st = { 's|boule': 60, 's|pied': 20, 's|connecteur': 200, 't|350|': 40, 't|750|': 40, 'p|Noir|35|75|': 12, 'p|Noir|35|35|': 8 }, idees = x => C.suggest(x, {}).list.map(i => [i.plan, i.parts]); assert.deepEqual(idees({ ...st, 'p|Soft vert|35|75|rond': 20 }), idees(st));
+});

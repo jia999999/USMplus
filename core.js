@@ -12,7 +12,12 @@ const Core = (() => {
   const FENDUS = [750, 500, 395, 350, 250];   // longueurs où le tube fendu (Rohr mit Montageschlitz) existe
   const SMALL = { boule: 'Boule', connecteur: 'Connecteur', pied: 'Pied', 'pied-angle': "Pied d'angle", 'connecteur-boule': 'Connecteur de meubles', 'support-penderie': 'Support de penderie' };
   // Le verre n'est pas une couleur : c'est une matière à part, sans variantes, jamais prise pour un panneau en métal
-  const VERRE = 'Verre', tint = c => c === VERRE ? ['rgba(172,203,198,.38)', '#17181a'] : COLORS[c];
+  // Soft Panel (feutre, 2025) : une matière à part aussi. Trois tailles, six couleurs, motifs diagonal ou rond (mono), ou vertical (duo).
+  // Le duo est lisse au dos, dans une autre couleur : c'est la même pièce, qu'on retourne (« lisse » n'existe que sur les dessins)
+  const SOFT = { 'Soft gris foncé': ['#2f2e2b', '#ffffff', 'gris', '#b1afac', '#17181a'], 'Soft gris': ['#b1afac', '#17181a', 'gris foncé', '#2f2e2b', '#ffffff'], 'Soft taupe': ['#9b8c7b', '#17181a', 'bleu foncé', '#2b2f66', '#ffffff'],
+    'Soft vert': ['#697016', '#ffffff', 'vert clair', '#8b9036', '#17181a'], 'Soft bleu': ['#496688', '#ffffff', 'bleu clair', '#93aeb4', '#17181a'], 'Soft rouge': ['#93211f', '#ffffff', 'orange', '#de6c22', '#17181a'] };
+  const MOTIFS = ['diagonal', 'rond', 'vertical'], SOFTS = ['35|35', '35|50', '35|75'];
+  const VERRE = 'Verre', tint = (c, v) => c === VERRE ? ['rgba(172,203,198,.38)', '#17181a'] : SOFT[c] ? v === 'lisse' ? SOFT[c].slice(3) : SOFT[c] : COLORS[c];
   const C2 = c => (COLORS[c] || [])[1] === '#ffffff';   // couleur foncée ?
   const fr = n => String(n).replace('.', ',');
   const panelId = (col, a, b, v = '') => { const [x, y] = [+a, +b].sort((m, n) => m - n); return `p|${col}|${x}|${y}|${v}`; };
@@ -42,7 +47,14 @@ const Core = (() => {
   const ferrure = (w, h, k) => { const n = x => Math.round(x * 100) / 100, r = n(Math.min(Math.max(4.4 * k, 4), h * .3)), b = n(Math.min(Math.max(1.55 * k, 1.9), h * .16)), x = n(w - Math.max(4.4 * k, b * 2.4)), y = n(h / 2), t = n(Math.max(.4, b * .16)), quart = (d, x1, y1, x2, y2) => `<path d="${d}" fill="#c6cacc" stroke="#4a4e51" stroke-width="${t}" stroke-linejoin="round"/><path d="M${x1} ${y1}L${x2} ${y2}" stroke="#fff" stroke-opacity=".85" stroke-width="${n(r * .16)}" stroke-linecap="round"/>`;
     return quart(`M0 0H${r}A${r} ${r} 0 0 1 0 ${r}Z`, n(r * .2), n(r * .24), n(r * .62), n(r * .24)) + quart(`M0 ${n(h)}H${r}A${r} ${r} 0 0 0 0 ${n(h - r)}Z`, n(r * .2), n(h - r * .62), n(r * .2), n(h - r * .24))
       + `<path d="M${x} ${n(y - b * .86)}H${n(w)}V${n(y + b * .86)}H${x}Z" fill="#202123"/><circle cx="${x}" cy="${y}" r="${b}" fill="#8b9093" stroke="#3c4043" stroke-width="${t}"/><circle cx="${n(x - b * .06)}" cy="${n(y - b * .08)}" r="${n(b * .7)}" fill="#dfe2e3"/><circle cx="${n(x - b * .24)}" cy="${n(y - b * .28)}" r="${n(b * .28)}" fill="#fff"/>`; };
-  const sizes = (v, col) => { if (/^tablette/.test(v || '')) return formats(col === VERRE ? 'verre' : 'tablette'); if (col === VERRE) return [...VERRES]; if (/^plante/.test(v || '')) return Object.keys(PLANTES); if (/^plateau/.test(v || '')) return [...PLATEAUX]; if (/^trou/.test(v || '')) return [...TROUES]; const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
+  // Feutre rainuré et ses deux languettes noires, sur un panneau de w × h cm ; at(u, t) donne le point à l'écran, u depuis la gauche et t depuis le haut
+  const rainures = (w, h, v, at, k) => { const pas = k < .9 ? 7 : 5, m = 1.6, L = [], dans = (u, t) => u >= m && u <= w - m && t >= m && t <= h - m;
+    if (v === 'vertical') { const n = Math.round(w / pas), e = w / n; for (let i = 1; i < n; i++) L.push([[i * e, m + 1], [i * e, h - m - 1]]); }
+    else if (v === 'diagonal') for (let c = pas * 1.2; c < w + h; c += pas * 1.42) { const a = [Math.max(m, c - h + m), 0], b = [Math.min(w - m, c - m), 0]; a[1] = c - a[0]; b[1] = c - b[0]; if (b[0] - a[0] > 1.5) L.push([a, b]); }
+    else if (v === 'rond') for (let r = pas; r < Math.hypot(w, h); r += pas) { let q = []; const n = Math.max(8, Math.round(r / 1.6)); for (let i = 0; i <= n; i++) { const x = Math.PI / 2 * i / n, p = [w - r * Math.sin(x), h - r * Math.cos(x)]; if (dans(...p)) q.push(p); else if (q.length) { if (q.length > 1) L.push(q); q = []; } } if (q.length > 1) L.push(q); }
+    const n2 = x => Math.round(x * 100) / 100, d = (dx, dy) => L.map(q => 'M' + q.map(p => { const s = at(...p); return n2(s[0] + dx) + ' ' + n2(s[1] + dy); }).join('L')).join(''), pat = (t0, t1) => `<path d="M${[[w / 2 - 2, t0], [w / 2 + 2, t0], [w / 2 + 2, t1], [w / 2 - 2, t1]].map(p => at(...p).map(n2).join(' ')).join('L')}Z" fill="#17181a" stroke="#000" stroke-opacity=".35" stroke-width=".4"/>`;
+    return (L.length ? `<path d="${d(0, 0)}" stroke="#000" stroke-opacity=".3" stroke-width="${n2(Math.max(.6, .75 * k))}" stroke-linejoin="round"/><path d="${d(.5 * k, .35 * k)}" stroke="#fff" stroke-opacity=".17" stroke-width="${n2(Math.max(.4, .4 * k))}" stroke-linejoin="round"/>` : '') + pat(0, 3) + pat(h - 2, h); };
+  const sizes = (v, col) => { if (SOFT[col]) return [...SOFTS]; if (/^tablette/.test(v || '')) return formats(col === VERRE ? 'verre' : 'tablette'); if (col === VERRE) return [...VERRES]; if (/^plante/.test(v || '')) return Object.keys(PLANTES); if (/^plateau/.test(v || '')) return [...PLATEAUX]; if (/^trou/.test(v || '')) return [...TROUES]; const o = []; for (const a of COTES) for (const b of COTES) if (a <= b && (/^porte/.test(v || '') ? doorOk(b, a) : panelOk(a, b))) o.push(a + '|' + b); return o; };
   const parse = id => {
     const p = id.split('|');
     if (p[0] === 't') return { fam: 't', len: +p[1], v: p[2] || '' };
@@ -52,7 +64,7 @@ const Core = (() => {
   const name = id => {
     const p = parse(id);
     if (p.fam === 't') return `Tube ${p.len} mm${p.v ? ' fendu' : ''}`;   // « trou » dans l'identifiant = tube fendu
-    if (p.fam === 'p') { if (p.col === VERRE) return `${{ porte: 'Porte', tablette: 'Tablette' }[p.v] || 'Panneau'} en verre ${fr(p.a)} × ${fr(p.b)}`; if (p.v === 'plante') return `Panneau plante ${fr(p.a)} × ${fr(p.b)}, ${p.col.toLowerCase()}`; const w = /^(porte|plateau|tablette)/.exec(p.v), rest = w ? p.v.slice(w[1].length) : p.v ? ' ' + p.v : '';
+    if (p.fam === 'p') { if (SOFT[p.col]) { const c = p.col.slice(5), t = `${fr(p.a)} × ${fr(p.b)}`; return p.v === 'vertical' ? `Soft Panel duo ${t}, ${c} / ${SOFT[p.col][2]}` : `Soft Panel ${t}, ${c}, ${p.v}`; } if (p.col === VERRE) return `${{ porte: 'Porte', tablette: 'Tablette' }[p.v] || 'Panneau'} en verre ${fr(p.a)} × ${fr(p.b)}`; if (p.v === 'plante') return `Panneau plante ${fr(p.a)} × ${fr(p.b)}, ${p.col.toLowerCase()}`; const w = /^(porte|plateau|tablette)/.exec(p.v), rest = w ? p.v.slice(w[1].length) : p.v ? ' ' + p.v : '';
       return `${w ? w[1][0].toUpperCase() + w[1].slice(1) : 'Panneau'} ${fr(p.a)} × ${fr(p.b)}${rest}, ${p.col.toLowerCase()}`; }
     return p.fam === 's' ? SMALL[p.name] || p.name : p.name;
   };
@@ -63,7 +75,7 @@ const Core = (() => {
   const kind = v => /^porte/.test(v) ? 3 : /^tablette/.test(v) ? 2 : /^plateau/.test(v) ? 1 : 0;
   const order = id => { const p = parse(id);
     return p.fam === 's' ? Object.keys(SMALL).indexOf(p.name) : p.fam === 't' ? 1000 - p.len + (p.v ? .5 : 0)
-      : p.fam === 'p' ? 2000 + (p.col === VERRE ? 40 : Object.keys(COLORS).indexOf(p.col)) * 1e5 + kind(p.v) * 3e4 + p.a * 200 + p.b + (p.v ? .5 : 0) : 9e6; };
+      : p.fam === 'p' ? 2000 + (p.col === VERRE ? 40 : SOFT[p.col] ? 41 + Object.keys(SOFT).indexOf(p.col) : Object.keys(COLORS).indexOf(p.col)) * 1e5 + kind(p.v) * 3e4 + p.a * 200 + p.b + (SOFT[p.col] ? MOTIFS.indexOf(p.v) * .2 : p.v ? .5 : 0) : 9e6; };
   const sorted = ids => [...ids].sort((a, b) => order(a) - order(b) || a.localeCompare(b, 'fr'));
 
   /* Plan : { cols:[largeurs], rows:[hauteurs, du bas vers le haut], D: profondeur, off:{'c:r':1}, faces:{clé:'Couleur|variante'}, hide:[tubes absents, et boules absentes « s:x:niveau:z »] }
@@ -82,10 +94,12 @@ const Core = (() => {
   const faceDim = (pl, key) => { const [t, x, y] = key.split(':'); return t === 'h' || t === 'p' ? [pl.D, pl.cols[x]] : t === 'v' ? [pl.D, pl.rows[y]] : [pl.rows[y], pl.cols[x]]; };   // façade : hauteur, largeur
   // variante « bas » : fond de 35 de haut posé en bas d'une case plus haute (le Meuble Salon)
   // « plateau avant » : plateau de 35 de profondeur posé devant dans une case plus profonde (le Bureau)
-  const faceOk = (pl, key, v, col) => { const [a, b] = faceDim(pl, key); if (key[0] === 'p') { const [, , r, n] = key.split(':'); const p = v === 'plateau avant' ? a > 35 ? 35 : 0 : v === 'plateau' ? a : 0; return places(pl.rows[r] || 0).includes(+n) && (v === 'tablette' ? dedans(col === VERRE ? 'verre' : 'tablette', b, a) : p > 0 && col !== VERRE && dedans('plateau', b, p)); } return col === VERRE ? v === 'porte' ? key[0] === 'f' && vitreOk(b, a) : !v && VERRES.includes([a, b].sort((m, n) => m - n).join('|')) : v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : panelOk(a, b); };
+  // Soft Panel : dans un cadre de 35 de haut, devant, derrière ou sur un côté, jamais à plat
+  const softOk = (pl, key, v) => { const [a, b] = faceDim(pl, key), [h, l] = key[0] === 'v' ? [b, a] : [a, b]; return /^[fbv]/.test(key) && h === 35 && [35, 50, 75].includes(l) && [...MOTIFS, 'lisse'].includes(v); };
+  const faceOk = (pl, key, v, col) => { if (SOFT[col]) return softOk(pl, key, v); const [a, b] = faceDim(pl, key); if (key[0] === 'p') { const [, , r, n] = key.split(':'); const p = v === 'plateau avant' ? a > 35 ? 35 : 0 : v === 'plateau' ? a : 0; return places(pl.rows[r] || 0).includes(+n) && (v === 'tablette' ? dedans(col === VERRE ? 'verre' : 'tablette', b, a) : p > 0 && col !== VERRE && dedans('plateau', b, p)); } return col === VERRE ? v === 'porte' ? key[0] === 'f' && vitreOk(b, a) : !v && VERRES.includes([a, b].sort((m, n) => m - n).join('|')) : v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : panelOk(a, b); };
   function faceId(pl, key) {
     const [col, v] = pl.faces[key].split('|'), [a, b] = faceDim(pl, key);
-    return v === 'plateau avant' ? panelId(col, 35, b, 'plateau') : v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v);
+    return v === 'plateau avant' ? panelId(col, 35, b, 'plateau') : v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v === 'lisse' ? 'vertical' : v);
   }
   const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); places(pl.rows[r] || 0).forEach(n => ok.add(`p:${c}:${r}:${n}`)); }
     return Object.keys(pl.faces).filter(k => pl.faces[k] && ok.has(k)); };
@@ -94,7 +108,7 @@ const Core = (() => {
   const joints = pl => { const n = noeuds(pl); for (const k of pl.hide || []) if (k[0] === 's') n.delete(k.slice(2)); return n; };
   // Tringle de penderie : un tube de la largeur de la case, sans connecteurs, tenu par un support, toujours sous une plaque en métal.
   // plan.tringles = ['colonne:rangée'] ; sans plaque au-dessus, elle ne compte plus
-  const tringleOk = (pl, c, r) => { const h = (pl.faces || {})[`h:${c}:${r + 1}`]; return (pl.rows[r] || 0) >= 25 && !pl.off?.[`${c}:${r}`] && c < pl.cols.length && !!h && h.split('|')[0] !== VERRE && !/\|plante/.test(h); };
+  const tringleOk = (pl, c, r) => { const h = (pl.faces || {})[`h:${c}:${r + 1}`]; return (pl.rows[r] || 0) >= 25 && !pl.off?.[`${c}:${r}`] && c < pl.cols.length && !!h && !!COLORS[h.split('|')[0]] && !/\|plante/.test(h); };
   const tringles = pl => [...new Set(pl.tringles || [])].map(k => k.split(':').map(Number)).filter(([c, r]) => tringleOk(pl, c, r));
   function calc(pl) {
     const o = {}, inc = (k, n = 1) => { if (n) o[k] = (o[k] || 0) + n; };
@@ -138,7 +152,7 @@ const Core = (() => {
     const ball = (x, l, z) => { if (!held.has(`${x}:${l}:${z}`)) return ''; const p = P(x, l, z), r = BW * (z ? 1 - q0 : 1); return `<image${pick ? ` data-e="s:${x}:${l}:${z}"` : ''} href="chrome-schema${z ? '' : '-face'}.webp" x="${sh(p[0] - r)}" y="${sh(p[1] - r)}" width="${sh(2 * r)}" height="${sh(2 * r)}"/>`; };
     const path = pts => 'M' + pts.map(p => R(p[0]) + ' ' + R(p[1])).join('L') + 'Z';
     const inset = (p, d) => p.map((a, i) => { const go = b => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }, u = go(p[(i + 1) % 4]), v = go(p[(i + 3) % 4]), n = d / Math.max(.2, Math.abs(u[0] * v[1] - u[1] * v[0])); return [a[0] + (u[0] + v[0]) * n, a[1] + (u[1] + v[1]) * n]; });
-    const hexOf = key => (COLORS[has[key].split('|')[0]] || ['#ccc'])[0], tone = (d, shades, op) => shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('');
+    const hexOf = key => (tint(...has[key].split('|')) || ['#ccc'])[0], tone = (d, shades, op) => shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('');
     // tôle vue du côté creux (parois intérieures) : elle est derrière les tubes, et on voit le pli
     const back = (pts, hex, shades, op, _, __, bare, cut) => { const ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`, d = path(pts) + cut;
       return `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op) + (k > .9 && !bare ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : ''); };
@@ -162,6 +176,8 @@ const Core = (() => {
     // paroi en verre : légère teinte verte, deux reflets, tranche plus foncée. Dessinée une seule fois, sinon la teinte s'accumule
     const verre = key => (has[key] || '').split('|')[0] === VERRE, vus = new Set(), glace = key => { if (vus.has(key)) return ''; vus.add(key); const q = inset(corners(key), TW * .55), at = (s, v) => [0, 1].map(c => (q[0][c] * (1 - s) + q[1][c] * s) * (1 - v) + (q[3][c] * (1 - s) + q[2][c] * s) * v), bande = (s, e, o) => `<path d="${path([at(s, 0), at(s + e, 0), at(s + e + .22, 1), at(s + .22, 1)])}" fill="#fff" fill-opacity="${o}"/>`;
       return `<path d="${path(q)}" fill="#a9cbc6" fill-opacity=".24"/>` + bande(.2, .13, .34) + bande(.38, .045, .3) + `<path d="${path(q)}" stroke="#4f7d77" stroke-opacity=".6" stroke-width="${sh(Math.max(.5, .28 * k))}"/>` + (/porte$/.test(has[key]) ? `<g transform="translate(${sh(q[3][0])} ${sh(q[3][1])})">${ferrure(q[2][0] - q[3][0], q[0][1] - q[3][1], k)}</g>` : ''); };
+    const feutre = (key, shades, op) => { const [t, x, y] = key.split(':'), w = t === 'v' ? pl.D : pl.cols[x], h = pl.rows[y], q = inset(corners(key), TW * .5), d = path(q), at = (u, tt) => { const s = u / w, v = 1 - tt / h; return [0, 1].map(c => (q[0][c] * (1 - s) + q[1][c] * s) * (1 - v) + (q[3][c] * (1 - s) + q[2][c] * s) * v); };
+      return `<path d="${d}" fill="${hexOf(key)}"/>` + tone(d, shades, op) + `<path d="${d}" stroke="${INK}" stroke-opacity=".45" stroke-width="${sh(Math.max(.4, .3 * k))}"/>` + rainures(w, h, has[key].split('|')[1], at, k); };
     const base = (key, shades, op = 1) => { if (!has[key] || verre(key)) return ''; const c = corners(key), d = path(c) + ronds(key, c); return `<path d="${d}" fill="${hexOf(key)}"/>` + tone(d, shades, op); };
     const corners = key => { const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), z = t === 'b' ? 1 : 0;
       if (t === 'b' && /\|bas$/.test(has[key] || '')) { const f = Math.min(1, 35 / pl.rows[y]), up = i => { const a = P(i, y, 1), b = P(i, y + 1, 1); return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; }; return [P(x, y, 1), P(x + 1, y, 1), up(x + 1), up(x)]; }
@@ -182,7 +198,7 @@ const Core = (() => {
       const mx = Math.min(a * .16, Math.max(1.6, 1.62 * k * Math.hypot(...v) / area)), my = Math.min(b * .16, Math.max(1.6, 1.62 * k * Math.hypot(...u) / area)), dark = /Noir|Anthracite|Bleu acier/.test(col);
       const row = (x0, y0, x1, y1) => { const p = at(x0, y0), e = at(x1, y1), l = Math.hypot(e[0] - p[0], e[1] - p[1]), cm = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(Math.min(cm, l / 1.9))), s = l / n - .002; return `<path d="M${sh(p[0])} ${sh(p[1])}L${sh(e[0])} ${sh(e[1])}" stroke-dasharray="0 ${s.toFixed(3)}"/>`; };
       return `<g stroke="${see ? '#fff' : dark ? '#dedcd6' : '#202123'}" stroke-opacity="${see ? .95 : k < 1.3 ? .4 : dark ? .5 : .66}" stroke-width="${sh(Math.max(.7, .36 * k))}" stroke-linecap="round">${row(mx + 1, my, a - mx - 1, my)}${row(mx + 1, b - my, a - mx - 1, b - my)}${row(mx, my + 1, mx, b - my - 1)}${row(a - mx, my + 1, a - mx, b - my - 1)}</g>`; };
-    const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; if (verre(key)) return glace(key); const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
+    const face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; if (verre(key)) return glace(key); if (SOFT[has[key].split('|')[0]]) return feutre(key, shades, op); const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const pts = corners(key);
       const top = fold || t !== 'h' ? pts : pts.map(p => [p[0], p[1] - .32 * k]);   // les trous suivent la tôle surélevée
       const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0], /^int/.test(v || ''), ronds(key, top))   // surélevée de 3 mm vers l'extérieur
@@ -467,7 +483,7 @@ const Core = (() => {
   }
   function shapes(have, { W: mW = 999, H: mH = 999, D: mD = 999 } = {}, most) {
     const sup = TUBES.map(l => (have[`t|${l}|`] || 0) + (have[`t|${l}|trou`] || 0)), ix = Object.fromEntries(TUBES.map((l, i) => [l / 10, i])), lens = TUBES.map(l => l / 10).filter(l => sup[ix[l]]);
-    const pan = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && p.col !== VERRE && (!p.v || p.v === 'troué')) pan[p.a + '|' + p.b] = (pan[p.a + '|' + p.b] || 0) + have[i]; }
+    const pan = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && COLORS[p.col] && (!p.v || p.v === 'troué')) pan[p.a + '|' + p.b] = (pan[p.a + '|' + p.b] || 0) + have[i]; }
     const ws = lens.filter(l => l >= 25), hs = lens, colsL = [], rowsL = [];
     for (const a of ws) { colsL.push([a], [a, a], [a, a, a]); for (const b of ws) if (b < a) colsL.push([a, b], [b, a, b], [a, b, a]); }
     const grow = (r, i) => { if (r.length) rowsL.push(r); if (r.length < 5) for (let k = i; k < hs.length; k++) { const h = hs[k]; if (h > 50 && r.length || h <= 15 && (r.at(-1) <= 15)) continue; grow([...r, h], k); } };
@@ -487,7 +503,7 @@ const Core = (() => {
           out.push({ cols, rows, D, W, H, miss, type: typeOf(W, D, H), q: 3 * Math.log2(W * D * H / 1000) - mixed * 1.5 - Math.max(0, kinds - 2) * 2 - odd * .7 - miss * 2.5 }); } } }
     return out;
   }
-  const mains = have => { const o = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && !p.v && p.col !== VERRE) o[p.col] = (o[p.col] || 0) + have[i]; } return Object.keys(o).filter(c => o[c]).sort((a, b) => o[b] - o[a]); };
+  const mains = have => { const o = {}; for (const i in have) { const p = parse(i); if (p.fam === 'p' && !p.v && COLORS[p.col]) o[p.col] = (o[p.col] || 0) + have[i]; } return Object.keys(o).filter(c => o[c]).sort((a, b) => o[b] - o[a]); };
   const finish = (sh, main, have) => { const d = dress(sh, main, have), f = fit(calc(d.plan), have);
     return { plan: d.plan, ...f, type: sh.type, W: sh.W, D: sh.D, H: sh.H, main, doors: d.doors, q0: sh.q, score: sh.q + sh.miss * 2.5 + 4 * d.sides + 4 * d.backs + 1.6 * Math.min(3, d.doors) - Math.max(0, d.tints - 2) * 3 - (d.tints > 1 ? .5 : 0) - f.miss * 2.5 }; };
   // Meilleures idées par type de meuble, sans deux fois presque le même format
@@ -523,11 +539,11 @@ const Core = (() => {
     && [d.libre, ...d.meubles.map(m => m.parts)].every(o => o && Object.values(o).every(n => Number.isInteger(n) && n >= 0));
   // Nettoie des données venues d'un fichier ou du serveur : rien d'autre que des nombres et des noms attendus dans les dessins
   function tidy(d) {
-    const id = s => /^[\w-]{1,40}$/.test(s), num = a => Array.isArray(a) && a.length <= 12 && a.every(n => typeof n === 'number' && n > 0 && n <= 300), face = v => typeof v === 'string' && (COLORS[v.split('|')[0]] || v === VERRE || v === VERRE + '|porte' || v === VERRE + '|tablette') && /^[\p{L} ]+(\|[\p{L} ]*)?$/u.test(v), key = k => /^[a-z]:\d+:\d+(:\d)?$/.test(k);
+    const id = s => /^[\w-]{1,40}$/.test(s), num = a => Array.isArray(a) && a.length <= 12 && a.every(n => typeof n === 'number' && n > 0 && n <= 300), face = v => typeof v === 'string' && (COLORS[v.split('|')[0]] || (SOFT[v.split('|')[0]] && [...MOTIFS, 'lisse'].includes(v.split('|')[1])) || v === VERRE || v === VERRE + '|porte' || v === VERRE + '|tablette') && /^[\p{L} ]+(\|[\p{L} ]*)?$/u.test(v), key = k => /^[a-z]:\d+:\d+(:\d)?$/.test(k);
     const plan = p => p && num(p.cols) && p.cols.length && num(p.rows) && num([p.D]) ? { ...p, off: Object.fromEntries(Object.entries(p.off || {}).filter(([k]) => /^\d+:\d+$/.test(k))), hide: (p.hide || []).filter(k => typeof k === 'string' && key(k)), ...(p.tringles ? { tringles: (Array.isArray(p.tringles) ? p.tringles : []).filter(k => typeof k === 'string' && /^\d+:\d+$/.test(k)) } : {}), faces: Object.fromEntries(Object.entries(p.faces || {}).filter(([k, v]) => key(k) && face(v))) } : null;
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = x.demonte.filter(id); return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), ...(d.cherche ? { cherche: Object.fromEntries(Object.entries(d.cherche).filter(([i, n]) => i.length < 90 && /^[tpsa]\|./.test(i) && Number.isInteger(n) && n > 0)) } : {}), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
