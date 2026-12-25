@@ -210,16 +210,13 @@ const Core = (() => {
     for (const [c] of tringles(pl)) { inc('s|support-penderie'); inc(`t|${Math.round(pl.cols[c] * 10)}|`); }
     return o;
   }
-  /* Taille réelle, hors tout, en cm. Les cotes USM (75, 35…) vont du centre d'une boule au centre de la suivante : elles s'additionnent sans rien
-     ajouter entre deux tubes (tube de 732 mm + 18 mm dans la boule). Il ne reste que les deux boules du bout : + 23 mm par direction (« dimension
-     extérieure = entraxe + 23 mm », usm.com ; la boule fait 25 mm mais ses faces sont plates). En hauteur, + 17 mm de pied ou + 57 mm de roulette,
-     déduits des meubles USM : 2 × 35 → 740, 3 × 17,5 sur roulettes → 605. Seules les boules présentes comptent ; parts : les pièces réelles du meuble */
-  const BOUT = 2.3, PIED = 1.7, ROUE = 5.7;
-  const horsTout = (pl, parts) => { const n = [...joints(pl)].map(k => k.split(':').map(Number)), cote = l => l.reduce((a, w) => [...a, a.at(-1) + w], [0]), X = cote(pl.cols), Y = cote(pl.rows), al = v => Math.round(v * 10) / 10;
-    if (!n.length) return { W: 0, D: 0, H: 0, sol: '' };
-    const e = (i, f) => { const v = n.map(q => f(q[i])); return Math.max(...v) - Math.min(...v) + BOUT; }, a = re => Object.keys(parts || {}).some(i => re.test(i) && parts[i] > 0), bas = n.some(q => q[1] === 0);
-    const sol = !bas ? '' : parts ? a(/^s\|roulette/) ? 'roues' : a(/^s\|pied/) ? 'pieds' : '' : ROUES.includes(pl.roues) ? 'roues' : 'pieds';
-    return { W: al(e(0, x => X[x])), D: al(e(2, z => z * pl.D)), H: al(e(1, y => Y[y]) + (sol === 'roues' ? ROUE : sol ? PIED : 0)), sol }; };
+  /* Taille réelle en cm, toujours de boule à boule, à l'extérieur, dans les trois sens ; ni pieds ni roulettes. Les cotes USM (75, 35…) vont du
+     centre d'une boule au centre de la suivante : elles s'additionnent sans rien ajouter entre deux tubes (tube de 732 mm + 18 mm dans la boule).
+     Il ne reste que les deux boules du bout : « dimension extérieure = entraxe + 23 mm » (usm.com). Seules les boules présentes comptent */
+  const BOUT = 2.3;
+  const horsTout = pl => { const n = [...joints(pl)].map(k => k.split(':').map(Number)), cote = l => l.reduce((a, w) => [...a, a.at(-1) + w], [0]), X = cote(pl.cols), Y = cote(pl.rows);
+    const e = (i, f) => { const v = n.map(q => f(q[i])); return v.length ? Math.round((Math.max(...v) - Math.min(...v) + BOUT) * 10) / 10 : 0; };
+    return { W: e(0, x => X[x]), D: e(2, z => z * pl.D), H: e(1, y => Y[y]) }; };
   const dims = pl => ({ W: pl.cols.reduce((a, b) => a + b, 0), D: pl.D, H: pl.rows.reduce((a, b) => a + b, 0) });
 
   /* Dessin en perspective : du fond vers l'avant, de gauche à droite et de bas en haut.
@@ -815,7 +812,7 @@ const Core = (() => {
       for (const cols of colsL) { const W = cols.reduce((a, b) => a + b, 0), C1 = cols.length; if (W + BOUT > mW + .01 || W < D * .7 && D > 35) continue;
         const dim = {}; for (const w of cols) { const k = Math.min(w, D) + '|' + Math.max(w, D); dim[k] = (dim[k] || 0) + 1; }
         if (Object.keys(dim).some(k => !pan[k])) continue;
-        for (const rows of rowsL) { const n = rows.length, H = rows.reduce((a, b) => a + b, 0); if (H + BOUT + PIED > mH + .01 || H < 17 || H > 5.7 * Math.min(D, W)) continue;
+        for (const rows of rowsL) { const n = rows.length, H = rows.reduce((a, b) => a + b, 0); if (H + BOUT > mH + .01 || H < 17 || H > 5.7 * Math.min(D, W)) continue;
           let miss = Math.max(0, 2 * (C1 + 1) * (n + 1) - boules); if (miss > most) continue;
           for (const k in dim) miss += Math.max(0, dim[k] * (n + 1) - pan[k]); if (miss > most) continue;
           need.fill(0); for (const w of cols) need[ix[w]] += 2 * (n + 1); need[ix[D]] += (C1 + 1) * (n + 1); for (const h of rows) need[ix[h]] += 2 * (C1 + 1);
