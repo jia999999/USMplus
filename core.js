@@ -276,7 +276,7 @@ const Core = (() => {
     const hexOf = key => (tint(...has[key].split('|')) || ['#ccc'])[0], tone = (d, shades, op) => shades.map(s => `<path d="${d}" fill="url(#u-${s})"${op < 1 ? ` opacity="${op}"` : ''}/>`).join('');
     // tôle vue du côté creux (parois intérieures) : elle est derrière les tubes, et on voit le pli
     const back = (pts, hex, shades, op, _, __, bare, cut) => { const ln = (i, c, a, wd) => `<path d="${path(inset(pts, i * TW))}" stroke="${c}" stroke-opacity="${a}" stroke-width="${sh(Math.max(.35, wd * TW))}" stroke-linejoin="miter"/>`, d = path(pts) + cut;
-      return `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op) + (k > .9 && !bare ? ln(1.02, INK, .2, .1) + ln(1.14, '#fff', .3, .08) : ''); };
+      return `<path d="${d}" fill="${hex}"/>` + tone(d, shades, op) + (k > .9 && !bare ? ln(.62, INK, .2, .1) + ln(.72, '#fff', .3, .08) : ''); };
     // tôle vue du côté lisse : posée devant les tubes, encoche autour des boules de devant ; ses coins cachent une partie des boules du fond
     const front = (pts, hex, shades, op, hid, [m, sx, sy], _, trous) => { const q = inset(pts, TW * m).map(p => [p[0] + sx * k, p[1] + sy * k]), N = BW * .96, cw = (q[1][0] - q[0][0]) * (q[2][1] - q[1][1]) - (q[1][1] - q[0][1]) * (q[2][0] - q[1][0]) > 0;
       const devant = (a, b) => (Math.abs(a[1] - b[1]) < .01 && b[0] > a[0]) || (Math.abs(a[0] - b[0]) < .01 && b[1] < a[1]);   // ce bord suit un tube qui passe devant la boule
