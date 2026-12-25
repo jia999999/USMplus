@@ -32,7 +32,7 @@ jobs:
           V="$(TZ=Europe/Paris date +%d/%m-%Hh%M)"; Q="${GITHUB_SHA::7}"
           sed -i -E "s#(style\.css|core\.js|app\.js)\"#\1?v=$Q\"#; s#name=\"version\" content=\"locale\"#name=\"version\" content=\"$V\"#" index.html
           sed -i "s/'usmplus-[0-9][0-9]*'/'usmplus-$Q'/" sw.js
-          cp index.html style.css core.js app.js sw.js manifest.webmanifest icon-*.png chrome-*.webp _site/
+          cp index.html style.css core.js app.js sw.js manifest.webmanifest icon-*.png chrome-*.webp boule-*.webp _site/
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

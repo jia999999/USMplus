@@ -1,5 +1,5 @@
 // Hors connexion : on essaie toujours le réseau, et on garde une copie des fichiers de l'app.
-const N = 'usmplus-9', F = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'chrome-angle.webp?v=3', 'chrome-boule.webp', 'chrome-schema.webp', 'chrome-schema-face.webp', 'chrome-poignee.webp', 'chrome-pied.webp', 'chrome-pied-angle.webp', 'chrome-connecteur.webp'];
+const N = 'usmplus-10', F = ['./', 'index.html', 'style.css', 'core.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'chrome-angle.webp?v=3', 'chrome-boule.webp', 'boule-f.webp', 'boule-fd.webp', 'boule-fh.webp', 'boule-fhd.webp', 'boule-a.webp', 'boule-ad.webp', 'boule-ah.webp', 'boule-ahd.webp', 'chrome-poignee.webp', 'chrome-pied.webp', 'chrome-pied-angle.webp', 'chrome-connecteur.webp'];
 let lent = 0;
 self.addEventListener('install', e => e.waitUntil(caches.open(N).then(c => c.addAll(F.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('usmplus-') && x !== N).map(x => caches.delete(x)))).then(() => self.clients.claim())));
