@@ -78,7 +78,7 @@ h1,.inv{font-size:52px}h2{font-size:22px}
 .g>.sec:first-child,.d>.sec:first-child{margin-top:0}
 .dr{max-height:min(56vh,560px)}.item .dr,.card .dr{max-height:none}
 .scene,.tray{margin:0;padding:26px 28px 32px;border-radius:10px}
-.seuls{max-width:760px}.tabs{gap:30px;margin-top:20px}.tabs button{font-size:18px}
+.tabs{gap:30px;margin-top:20px}.tabs button{font-size:18px}
 /* pièces */
 main>.list{max-width:760px}
 .pieces{grid-template-columns:minmax(300px,4fr) minmax(0,7fr)}

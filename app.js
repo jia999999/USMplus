@@ -140,15 +140,14 @@ const bySide = (l, side) => [...new Set(l.map(side))].map(a => l.filter(x => sid
 function vPieces() {
   const f = U.free, all = known(), by = k => all.filter(i => i[0] === k), tot = l => l.reduce((a, i) => a + nb(i), 0);
   let b = `<div class="row"><h1 class="inv">Inventaire</h1><div class="row" style="gap:4px"><div class="seg"><button data-a="free" data-v="1" class="${f ? 'on' : ''}" aria-pressed="${f}">Libre</button><button data-a="free" data-v="" class="${f ? '' : 'on'}" aria-pressed="${!f}">Total</button></div><button class="icon" data-a="settings" aria-label="Réglages" style="margin-right:-12px"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 6h18M2 16h18"/><circle cx="14" cy="6" r="3" fill="var(--bg)"/><circle cx="8" cy="16" r="3" fill="var(--bg)"/></svg></button></div></div>
-  <div class="tabs">${[['tubes', 'Tubes'], ['panneaux', 'Panneaux'], ['quinc', 'Quincaillerie'], ['autres', 'Autres']].map(([k, t]) => `<button data-a="sub" data-v="${k}" class="${U.sub === k ? 'on' : ''}" aria-pressed="${U.sub === k}">${t}</button>`).join('')}</div>`;
+  <div class="tabs">${[['tubes', 'Tubes et boules'], ['panneaux', 'Panneaux'], ['autres', 'Autres']].map(([k, t]) => `<button data-a="sub" data-v="${k}" class="${U.sub === k ? 'on' : ''}" aria-pressed="${U.sub === k}">${t}</button>`).join('')}</div>`;
   if (!hasData()) return b + `<div class="sec"><h2>Ton stock est vide</h2><p>Importe ton inventaire, ou ajoute tes pièces depuis « + Reçu ».</p><button class="btn dark big" data-a="import">Importer mon inventaire</button></div>`;
   if (U.sub === 'tubes') {
     const t = by('t');
-    b += `<div class="seuls"><div class="sec row" style="margin-top:12px"><h2>Tubes à l'échelle, en mm</h2><b>${tot(t)} ${f ? 'libres' : 'au total'}</b></div>
-    ${t.map(i => { const p = C.parse(i), n = nb(i); return `<button class="tube" data-a="piece" data-v="${esc(i)}" aria-label="${esc(C.name(i))}, ${n}"><b>${p.len}</b><span>${bar(p.len, LARGE.matches ? Math.min(540, innerWidth - 520) : Math.min(205, innerWidth - 184), n, p.v)}${p.v ? 'fendu' : ''}</span><strong${n ? '' : ' class="soft"'}>${n}</strong></button>`; }).join('')}</div>`;
-  } else if (U.sub === 'quinc') {
     b += `<div class="duo pieces"><div class="g"><button class="hero" data-a="piece" data-v="s|boule">${HERO}<span><b${nb('s|boule') > 999 ? ' class="long"' : ''}>${nb('s|boule')}</b>boules<br><small style="font-size:15px;font-weight:400">${f ? pl(C.total(S, 's|boule') - nb('s|boule'), 'montée') : 'dont ' + pl(S.libre['s|boule'] || 0, 'libre')}</small></span></button>
-    </div><div class="d">${petites(k => nb('s|' + k))}</div></div>`;
+    ${petites(k => nb('s|' + k))}</div><div class="d">
+    <div class="sec row" style="margin-top:12px"><h2>Tubes à l'échelle, en mm</h2><b>${tot(t)} ${f ? 'libres' : 'au total'}</b></div>
+    ${t.map(i => { const p = C.parse(i), n = nb(i); return `<button class="tube" data-a="piece" data-v="${esc(i)}" aria-label="${esc(C.name(i))}, ${n}"><b>${p.len}</b><span>${bar(p.len, LARGE.matches ? Math.min(460, (innerWidth - 266) * .636 - 225) : Math.min(205, innerWidth - 184), n, p.v)}${p.v ? 'fendu' : ''}</span><strong${n ? '' : ' class="soft"'}>${n}</strong></button>`; }).join('')}</div></div>`;
   } else if (U.sub === 'panneaux') {
     const p = by('p').filter(i => nb(i) && C.parse(i).v !== C.SERRE), cols = [...Object.keys(C.COLORS), C.VERRE, ...Object.keys(C.SOFT)].filter(c => p.some(i => C.parse(i).col === c));
     const softs = cols.filter(c => C.SOFT[c]), est = c => U.col === 'Soft' ? C.SOFT[c] : c === U.col;
