@@ -514,9 +514,13 @@ const Core = (() => {
         // la roue part vers l'intérieur du meuble ; derrière, tout est un peu plus petit
         if (roue) { const e = .1035 * k * (z ? 1 - q0 : 1), m = x === 0 ? -1 : 1; return `<g transform="matrix(${sh(m * e * 100) / 100} 0 0 ${sh(e * 100) / 100} ${sh(X0 - m * 64 * e)} ${sh(Y0 + foot * (z ? 1 - q0 : 1) - 76.5 * e)})" fill="none">${roulette(roue === 'frein')}</g>`; }
         return `<image href="chrome-pied${angle ? '-angle' : ''}.webp" x="${R(X0 - w / 2)}" y="${R(Y0 + foot + fw * .06 - fh)}" width="${R(w)}" height="${R(angle ? fh * .957 : fh)}"/>`; }).join('') + s; }
-    // ombre douce au sol, sous l'emprise du meuble
-    if (low.length) { const xs = low.map(q => q[0]), a = Math.min(...xs), b = Math.max(...xs), d = path([P(a, 0, 0), P(b, 0, 0), P(b, 0, 1), P(a, 0, 1)].map((p, i) => [p[0], p[1] + foot * (nl + nb && i > 1 ? 1 - q0 : 1) + .6 * k]));
-      s = `<path d="${d}" fill="${INK}" fill-opacity=".15"/>` + Array.from({ length: 11 }, (_, i) => `<path d="${d}" stroke="${INK}" stroke-opacity="${(.034 - i * .0022).toFixed(3)}" stroke-width="${R((1 + i) * .95 * k)}"/>`).join('') + s; }
+    // ombre douce au sol, seulement sous les colonnes où quelque chose arrête la lumière : un panneau à plat, un plateau, une tablette ou un
+    // tiroir. Ailleurs, il ne reste que l'ombre fine des tubes du bas
+    if (low.length) { const plein = pl.cols.map((_, c) => usedFaces(pl).some(i => { const [t, x] = i.split(':'); return +x === c && (t === 'h' || t === 'p' || (t === 'f' && /\|tiroir/.test(pl.faces[i]))) && !pl.faces[i].startsWith(VERRE); }));
+      const sol = l => l.map(([x, z]) => { const p = P(x, 0, z); return [p[0], p[1] + foot * (nl + nb && z ? 1 - q0 : 1) + .6 * k]; }), flou = (d, n, o, pas) => Array.from({ length: n }, (_, i) => `<path d="${d}" stroke="${INK}" stroke-opacity="${(o - i * o / (n + 4)).toFixed(3)}" stroke-width="${R((1 + i) * pas * k)}"/>`).join('');
+      let o = ''; for (const key of poses) { const [t, a, b, z] = key.split(':'); if (+b || t === 'v' || (t === 'w' ? plein[a] : plein[a - 1] || plein[a])) continue; const [p, q] = sol(t === 'w' ? [[a, +z], [+a + 1, +z]] : [[a, 0], [a, 1]]); o += flou(`M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`, 4, .05, 1.1); }
+      for (let a = 0; a < plein.length; a++) if (plein[a]) { let b = a + 1; while (plein[b]) b++; const d = path(sol([[a, 0], [b, 0], [b, 1], [a, 1]])); o += `<path d="${d}" fill="${INK}" fill-opacity=".15"/>` + flou(d, 11, .034, .95); a = b; }
+      s = o + s; }
     // en mode dessin, l'emplacement des tubes enlevés reste visible pour pouvoir les remettre
     if (pick) for (const n of noeuds(pl)) if (!held.has(n)) { const [x, l, z] = n.split(':'), p = P(x, l, z), r = Math.max(BW * (+z ? 1 - q0 : 1), 3); s += `<circle data-e="s:${n}" cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r)}" fill="#fff" fill-opacity=".75" stroke="#1f4e86" stroke-width="${sh(Math.max(1.2, TW * .22))}" stroke-dasharray="${sh(r * .5)} ${sh(r * .4)}"/>`; }
     if (pick && (pl.hide || []).length) for (const key of edges({ ...pl, hide: [] }).keys()) if (pl.hide.includes(key)) { const [p, q] = ends(key), d = `M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`;
