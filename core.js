@@ -83,7 +83,7 @@ const Core = (() => {
     if (p.fam === 't') return `Tube ${p.len} mm${p.v ? ' fendu' : ''}`;   // « trou » dans l'identifiant = tube fendu
     if (p.fam === 'p') { if (SOFT[p.col]) { const c = p.col.slice(5), t = `${fr(p.a)} × ${fr(p.b)}`; return p.v === 'vertical' ? `Soft Panel duo ${t}, ${c} / ${SOFT[p.col][2]}` : `Soft Panel ${t}, ${c}, ${p.v}`; } if (p.col === VERRE) return `${{ porte: 'Porte', tablette: 'Tablette' }[p.v] || 'Panneau'} en verre ${fr(p.a)} × ${fr(p.b)}`; if (p.v === SERRE) return `Serre-livres, ${p.col.toLowerCase()}`; if (p.v === 'tiroir') return `${TIROIRS[p.a] ? 'Tiroir ' + TIROIRS[p.a] : 'Petit tiroir'} ${fr(p.a)} × ${fr(p.b)}, ${p.col.toLowerCase()}`; if (p.v === 'plante') return `Panneau plante ${fr(p.a)} × ${fr(p.b)}, ${p.col.toLowerCase()}`; const w = /^(porte|plateau|tablette)/.exec(p.v), rest = w ? p.v.slice(w[1].length) : p.v ? ' ' + p.v : '';
       return `${w ? w[1][0].toUpperCase() + w[1].slice(1) : 'Panneau'} ${fr(p.a)} × ${fr(p.b)}${rest}, ${p.col.toLowerCase()}`; }
-    return p.fam === 's' ? SMALL[p.name] || p.name : p.name;
+    return p.fam === 's' ? SMALL[p.name] || p.name : p.name.replace(/^(inos c4) (?!\()/i, '$1 (5) ');   // sans nombre, c'est le 5 tiroirs
   };
   const add = (a, b, k = 1) => { const o = { ...a }; for (const i in b) { o[i] = (o[i] || 0) + k * b[i]; } return o; };
   const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n));
@@ -568,8 +568,8 @@ const Core = (() => {
     const n = +(m[1] || 5); if (![2, 5, 10].includes(n) || (m[2] && n === 2)) return null;
     return { type: 'tiroirs', n, col, ...(m[2] ? { ouvert: true } : {}) };
   }
-  // Gamme Inos (usm.com, usm-markt) : le 5 tiroirs fermé dans les 14 couleurs, les autres dans quelques-unes ; le 2 tiroirs et le gris clair sont plus anciens
-  const inosCol = (n, ouvert) => n === 5 && !ouvert ? Object.keys(COLORS).filter(c => c !== 'Tiffany' && c !== 'Rose') : n === 10 && !ouvert ? ['Rouge', 'Jaune', 'Vert', 'Blanc', 'Gris clair', 'Noir'].filter(c => COLORS[c]) : ouvert ? ['Blanc', 'Gris clair', 'Noir'] : ['Gris clair', 'Noir'];
+  // Gamme Inos (usm.com, usm-markt) : le 5 tiroirs fermé dans les 14 couleurs, plus Tiffany et rose, très rares ; les autres dans quelques-unes ; le 2 tiroirs et le gris clair sont plus anciens
+  const inosCol = (n, ouvert) => n === 5 && !ouvert ? Object.keys(COLORS) : n === 10 && !ouvert ? ['Rouge', 'Jaune', 'Vert', 'Blanc', 'Gris clair', 'Noir'].filter(c => COLORS[c]) : ouvert ? ['Blanc', 'Gris clair', 'Noir'] : ['Gris clair', 'Noir'];
   const nomInos = o => o.type === 'feutre' ? `Inos ${o.large || 25} x 35 x ${o.haut} ${o.col.toLowerCase()}${o.couvercle ? '' : ' sans couvercle'}` : `Inos C4 (${o.n}${o.ouvert ? ' ouvert' : ''}) ${o.col.toLowerCase()}`;
   // Boîte Inos en feutre (22,3 × 32,2 × 9,5 ou 19 cm) : coins arrondis, feutre chiné, petites fentes pour les séparations. Couvercle de 23 × 32,9 cm, bord pressé, quadrillage de 2 × 4
   function drawFeutre(o, { w, h, pad = 6, ech = false }) {
