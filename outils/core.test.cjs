@@ -277,3 +277,10 @@ test('tiroir plus bas que sa case : il pend en haut, garde sa hauteur dans la li
   // l'enregistrement et la synchro ne l'effacent pas
   for (const v of ['tiroir', 'tiroir petit', 'tiroir moyen', 'tiroir grand']) assert.equal(C.tidy({ v: 1, libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p(v) }] }).projets[0].plan.faces['f:0:0'], 'Blanc|' + v);
 });
+
+test('serre-livres : trois couleurs, une taille, rangé en dernier, jamais réclamé par le dessin', () => {
+  const i = 'p|Noir|14.2|16|serre-livres'; assert.equal(C.panelId('Noir', 14.2, 16, C.SERRE), i); assert.deepEqual(C.sizes(C.SERRE, 'Noir'), ['14.2|16']); assert.equal(C.name(i), 'Serre-livres, noir');
+  assert.equal(C.tidy({ libre: { [i]: 2 }, meubles: [], projets: [] }).libre[i], 2);
+  assert.deepEqual(C.sorted([i, 'p|Noir|35|39.5|tiroir', 'p|Noir|50|75|']), ['p|Noir|50|75|', 'p|Noir|35|39.5|tiroir', i]);
+  const pl = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'h:0:0': 'Noir' } }, l = C.calc(pl); assert.deepEqual(C.ecarts({ ...l, [i]: 2 }, pl), C.ecarts(l, pl));
+});
