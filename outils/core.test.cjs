@@ -257,3 +257,11 @@ test('tiroirs : largeur 39,5, profondeur 50, quatre hauteurs, seuls dans leur ca
   assert.deepEqual(C.suivre({ 'p|Blanc|35|39.5|': 1, 'p|Blanc|35|39.5|tiroir': 1 }, p(), p({ faces: { 'f:0:0': T, 'f:0:1': 'Blanc', 'h:0:2': 'Blanc' } })), { 'p|Blanc|35|39.5|tiroir': -1, 'p|Blanc|35|39.5|': 1 });
   assert.ok(C.sorted(['p|Noir|10|35|', 'p|Blanc|35|39.5|tiroir', 'p|Blanc|39.5|75|porte'])[1].includes('tiroir'));
 });
+
+test('deux tiroirs côte à côte dans une case de 75 × 50 : deux pièces, deux ouvertures', () => {
+  const p = (x = {}) => ({ cols: [75], rows: [17.5], D: 50, off: {}, hide: [], faces: { 'f:0:0': 'Blanc|tiroir' }, ...x });
+  for (const h of [10, 17.5, 25, 35]) assert.ok(C.faceOk({ ...p(), rows: [h] }, 'f:0:0', 'tiroir', 'Blanc')); assert.ok(!C.faceOk(p({ D: 35 }), 'f:0:0', 'tiroir', 'Blanc'));
+  assert.equal(C.calc(p())['p|Blanc|17.5|39.5|tiroir'], 2); assert.ok(!Object.keys(C.calc(p())).some(i => /75\|tiroir/.test(i)));
+  assert.deepEqual(C.portes(p()), ['f:0:0', 'f:0:0:1']); assert.deepEqual(C.ecarts(C.calc(p()), p()), { nombre: [], type: [] });
+  for (const o of [{}, { 'f:0:0': 1 }, { 'f:0:0:1': 1 }, { 'f:0:0': .4, 'f:0:0:1': 1 }]) { const s = C.draw(p(), { w: 300, h: 200, ouvert: o, clic: true }).svg; assert.ok(!/NaN|undefined/.test(s)); for (const i of ['f:0:0', 'f:0:0:1']) assert.ok(s.includes(`data-v="${i}"`)); }
+});

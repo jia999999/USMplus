@@ -56,7 +56,8 @@ const Core = (() => {
     return (L.length ? `<path d="${d(0, 0)}" stroke="#000" stroke-opacity=".3" stroke-width="${n2(Math.max(.6, .75 * k))}" stroke-linejoin="round"/><path d="${d(.5 * k, .35 * k)}" stroke="#fff" stroke-opacity=".17" stroke-width="${n2(Math.max(.4, .4 * k))}" stroke-linejoin="round"/>` : '') + pat(0, 3) + pat(h - 2, h); };
   // Porte escamotable : une tôle à elle (pas celle des abattantes), en deux tailles seulement
   const ESCAMOTE = ['35|50', '35|75'];
-  // Tiroirs (catalogue USM) : une seule largeur, 39,5, une seule profondeur, 50, et quatre hauteurs de case, un tiroir par case
+  // Tiroirs (catalogue USM) : une seule largeur, 39,5, une seule profondeur, 50, et quatre hauteurs de case. Une case de 39,5 en prend un,
+  // une case de 75 en prend deux, côte à côte, sans tube ni paroi entre eux
   const TIROIRS = { 10: '', 17.5: 'A6', 25: 'A5', 35: 'A4' };
   // Façade d'un tiroir, d'après photos : plus basse que la case, et une réglette chromée sur toute la largeur, qui sert de poignée.
   // at(u, t) : point à l'écran, u depuis la gauche et t depuis le haut, en cm ; l × h : taille de la façade ; k : pixels par cm
@@ -113,13 +114,15 @@ const Core = (() => {
   const escamoteOk = (pl, key) => { const [h, l] = faceDim(pl, key); return key[0] === 'f' && ESCAMOTE.includes(h + '|' + l) && [35, 50].includes(pl.D); };
   const estEscamote = (pl, c, r) => /\|porte escamotable$/.test((pl.faces || {})[`f:${c}:${r}`] || '');
   const estCoulisse = (pl, c, r) => /\|coulissante$/.test((pl.faces || {})[`f:${c}:${r}`] || '');
-  // Tiroir : une case de 39,5 de large et 50 de profondeur, de 10, 17,5, 25 ou 35 de haut ; il la remplit, il n'y a donc rien d'autre dedans
-  const tiroirOk = (pl, key) => { const [h, l] = faceDim(pl, key); return key[0] === 'f' && l === 39.5 && pl.D === 50 && h in TIROIRS; };
+  // Tiroir : une case de 39,5 ou 75 de large et 50 de profondeur, de 10, 17,5, 25 ou 35 de haut ; il la remplit, il n'y a donc rien d'autre dedans
+  // place de chaque façade dans la case, selon sa largeur : [début, largeur]
+  const RANGS = { 39.5: [[1, 37.5]], 75: [[1, 36.4], [37.6, 36.4]] };
+  const tiroirOk = (pl, key) => { const [h, l] = faceDim(pl, key); return key[0] === 'f' && l in RANGS && pl.D === 50 && h in TIROIRS; };
   const estTiroir = (pl, c, r) => /\|tiroir$/.test((pl.faces || {})[`f:${c}:${r}`] || '');
   const faceOk = (pl, key, v, col) => { if (SOFT[col]) return softOk(pl, key, v); if (v === 'tiroir') return !!COLORS[col] && tiroirOk(pl, key); if (key[0] === 'p' && estTiroir(pl, ...key.split(':').slice(1))) return false; if (v === 'coulissante') return !!COLORS[col] && coulisseOk(pl, key); if (v === 'porte escamotable') return !!COLORS[col] && escamoteOk(pl, key); const [a, b] = faceDim(pl, key); if (key[0] === 'p') { const [, , r, n] = key.split(':'); const p = v === 'plateau avant' ? a > 35 ? 35 : 0 : v === 'plateau' ? a : 0; return places(pl.rows[r] || 0).includes(+n) && (v === 'tablette' ? dedans(col === VERRE ? 'verre' : 'tablette', b, a) : p > 0 && col !== VERRE && dedans('plateau', b, p)); } return col === VERRE ? v === 'porte' ? key[0] === 'f' && vitreOk(b, a) : !v && VERRES.includes([a, b].sort((m, n) => m - n).join('|')) : v === 'bas' ? key[0] === 'b' && a > 35 && panelOk(35, b) : /^porte/.test(v || '') ? key[0] === 'f' && doorOk(b, a) : /^trou/.test(v || '') ? troueOk(a, b) : /^plante/.test(v || '') ? pots(a, b).length > 0 : /^(int.*|abîmé)?$/.test(v || '') && panelOk(a, b); };
   function faceId(pl, key) {
     const [col, v] = pl.faces[key].split('|'), [a, b] = faceDim(pl, key);
-    return v === 'plateau avant' ? panelId(col, 35, b, 'plateau') : v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v === 'lisse' ? 'vertical' : v === 'coulissante' ? 'porte' : v);
+    return v === 'tiroir' ? panelId(col, a, 39.5, v) : v === 'plateau avant' ? panelId(col, 35, b, 'plateau') : v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v === 'lisse' ? 'vertical' : v === 'coulissante' ? 'porte' : v);
   }
   const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); places(pl.rows[r] || 0).forEach(n => ok.add(`p:${c}:${r}:${n}`)); }
     return Object.keys(pl.faces).filter(k => pl.faces[k] && ok.has(k)); };
@@ -170,7 +173,7 @@ const Core = (() => {
     // plan.roues : « libre » (sans frein), « avant » (frein devant), « frein » (partout) ; sinon des pieds. Une par boule du bas, comme les pieds
     for (const n of low) inc(!ROUES.includes(pl.roues) ? 's|pied' : pl.roues === 'frein' || (pl.roues === 'avant' && n.endsWith(':0')) ? 's|roulette-frein' : 's|roulette');
     for (const l of e.values()) inc(`t|${l}|`);
-    const vus = usedFaces(pl); for (const k of vus) inc(faceId(pl, k));
+    const vus = usedFaces(pl); for (const k of vus) { const [t, c, r] = k.split(':'); inc(faceId(pl, k), t === 'f' && pl.cols[c] === 75 && estTiroir(pl, c, r) ? 2 : 1); }
     for (const k of vus) if (/\|porte escamotable$/.test(pl.faces[k])) inc('s|mecanisme-escamotable');
     for (const k of vus) if (/\|coulissante$/.test(pl.faces[k])) { const [, c, r] = k.split(':'), bas = pl.faces[plateauBas(pl, c, r)] || ''; inc('s|fixation-coulissante'); if (!/\|plateau/.test(bas)) inc(panelId(pl.faces[k].split('|')[0], pl.D, pl.cols[c], 'plateau')); }
     for (const q of potsDe(pl)) inc('s|pot-' + q[3]);
@@ -202,7 +205,7 @@ const Core = (() => {
     + grad('u-bras', 1, .9, ...[[0, '#8d9396'], [.2, '#f4f5f6'], [.42, '#b4babc'], [.6, '#fafbfb'], [.82, '#c3c8ca'], [1, '#858b8e']].map(q => [...q, 1]))
     + grad('u-manque', 0, 1, ...[[0, '#8f2a05'], [.1, '#cf4310'], [.25, '#ffb594'], [.4, '#ff9c72'], [.52, '#e04f16'], [.62, '#a93207'], [.75, '#b93a0a'], [.9, '#e2622e'], [1, '#8a2804']].map(q => [...q, 1])) + '</defs>';
   // Portes d'un dessin : celles en métal basculent vers l'avant autour du bas, celles en verre pivotent autour de la gauche, les coulissantes sortent avec leur plateau
-  const portes = pl => usedFaces(pl).filter(k => k[0] === 'f' && /\|(porte|coulissante|tiroir)/.test(pl.faces[k]));
+  const portes = pl => usedFaces(pl).filter(k => k[0] === 'f' && /\|(porte|coulissante|tiroir)/.test(pl.faces[k])).flatMap(k => { const [, c, r] = k.split(':'); return estTiroir(pl, c, r) && pl.cols[c] === 75 ? [k, k + ':1'] : [k]; });   // deux tiroirs : le second finit par « :1 »
   // Plateaux qu'on peut sortir seuls : case sans façade, ou derrière une porte à ouvrir d'abord (pas celui d'une porte coulissante)
   const tiroirs = pl => usedFaces(pl).filter(k => { const [t, c, r] = k.split(':'), f = pl.faces[`f:${c}:${r}`]; return t === 'p' && /\|plateau/.test(pl.faces[k]) && (!f || /\|porte/.test(f)); });
   // Mécanisme de porte abattante, d'après photos : un bras par côté, vissé à plat sur la paroi, bague vers le fond. Vu de côté, en cm depuis
@@ -218,9 +221,9 @@ const Core = (() => {
     const { W, H } = dims(pl), ox1 = pl.D * .37, oy1 = pl.D * .27, q0 = pl.D / (pl.D + 2.2 * Math.max(W, H) + 120);   // q0 : la profondeur rapetisse, comme à l'œil
     const mesPots = potsDe(pl), tete = mesPots.some(q => q[1] === pl.rows.length) ? 22 : 0;   // un pot posé tout en haut dépasse, avec sa plante
     // portes ouvertes (0 à 1) : le meuble recule un peu pour que la porte tienne dans l'image
-    const battants = portes(pl).filter(i => ouvert[i] > 0).map(i => { const [, c, r] = i.split(':').map(Number), v = pl.faces[i].startsWith(VERRE + '|'), t = /\|coulissante/.test(pl.faces[i]) ? ouvert[i] * pl.D * .85 : 0, a = ouvert[i] * Math.PI * (v ? .53 : .5), l = pl.cols[c] - 1.6, h = pl.rows[r] - 2, x0 = pl.cols.slice(0, c).reduce((p, q) => p + q, 0) + .8, y0 = pl.rows.slice(0, r).reduce((p, q) => p + q, 0) + 1;
+    const battants = portes(pl).filter(i => ouvert[i] > 0).map(i => { const [, c, r, n = 0] = i.split(':').map(Number), v = pl.faces[`f:${c}:${r}`].startsWith(VERRE + '|'), t = /\|coulissante/.test(pl.faces[i]) ? ouvert[i] * pl.D * .85 : 0, a = ouvert[i] * Math.PI * (v ? .53 : .5), l = pl.cols[c] - 1.6, h = pl.rows[r] - 2, x0 = pl.cols.slice(0, c).reduce((p, q) => p + q, 0) + .8, y0 = pl.rows.slice(0, r).reduce((p, q) => p + q, 0) + 1;
       // tiroir : il sort presque en entier, sa façade reste droite
-      if (estTiroir(pl, c, r)) { const t = ouvert[i] * 41; return { i, c, r, d: 1, t: 0, dt: t, a: 0, l: pl.cols[c] - 2, h: pl.rows[r] - 2.7, x0: x0 + .2, y0: y0 + .35, av: t }; }
+      if (estTiroir(pl, c, r)) { const t = ouvert[i] * 41; const [de, large] = RANGS[pl.cols[c]]?.[n] || [1, pl.cols[c] - 2]; return { i, c, r, n, d: 1, t: 0, dt: t, a: 0, l: large, h: pl.rows[r] - 2.7, x0: x0 - .8 + de, y0: y0 + .35, av: t }; }
       // escamotable : d'abord elle se lève (55 % du mouvement), puis elle rentre ; sa poignée reste dehors
       if (estEscamote(pl, c, r)) { const x = ouvert[i], a = Math.min(1, x / .55) * Math.PI / 2, g = Math.max(0, (x - .55) / .45) * (h - 7); return { i, c, r, e: 1, g, a, l, h, x0, y0, av: h * Math.sin(a) - g + .4 }; }
       return { i, c, r, v, t, a, l, h, x0, y0, av: t ? t + 1.9 : (v ? l : h) * Math.sin(a) + .4 }; });
@@ -230,7 +233,7 @@ const Core = (() => {
     const ox = ox1 * k, oy = oy1 * k, X = [0], Y = [0], R = n => Math.round(n * 10) / 10;
     pl.cols.forEach(c => X.push(X.at(-1) + c * k)); pl.rows.forEach(r => Y.push(Y.at(-1) - r * k));
     const P = (x, l, z) => { x = X[x]; l = Y[l]; return +z ? [x + ox + (W * k - x) * q0, l - oy - (H * k + l) * q0] : [x, l]; };
-    const held = joints(pl), bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = { ...pl.faces }; for (const b of battants) if (!b.p) delete has[b.i];
+    const held = joints(pl), bad = badEdges(pl, lack), cs = cells(pl), flat = !pl.rows.length, has = { ...pl.faces }; for (const b of battants) if (!b.p) delete has[`f:${b.c}:${b.r}`];
     // plateau d'une porte coulissante : au ras du bas ; « sorti » : de combien il dépasse
     const bas = {}, sorti = {}; for (const i of portes(pl)) { const [, c, r] = i.split(':'), n = plateauBas(pl, c, r); if (!/\|coulissante/.test(pl.faces[i])) continue; bas[n] = 1; if (!/\|plateau/.test(has[n] || '')) has[n] = pl.faces[i].split('|')[0] + '|plateau'; }
     for (const b of battants) if (b.t) sorti[b.p ? b.i : plateauBas(pl, b.c, b.r)] = b.t;
@@ -310,11 +313,14 @@ const Core = (() => {
           + plan3([[xb + .7, y0 + 4.8, m], [xb, y0 + 4.8, m], [xb, y0 + 4.8, z0], [xb + .7, y0 + 4.8, z0]], '#eceeea', '', '0') + plan3([[xb + .7, y0 + 1, m], [xb + .7, y0 + 1, z0], [xb + .7, y0 + 4.8, z0], [xb + .7, y0 + 4.8, m]], '#b4b7b2', '', '023', .6) + plan3([[xb + .7, y0 + 3.7, m], [xb + .7, y0 + 3.7, z0], [xb + .7, y0 + 4.4, z0], [xb + .7, y0 + 4.4, m]], '#e3e5e0') + plan3([[xb + .7, y0 + 2.7, m], [xb + .7, y0 + 2.7, z0], [xb + .7, y0 + 3, z0], [xb + .7, y0 + 3, m]], '#4a4e51') : '')
         + plan3([[xb - e, yh, z1], [xb, yh, z1], [xb, yh, z0], [xb - e, yh, z0]], hex, 'haut', '13'); };
     // ce qui reste dans la case : la glissière fixée à la paroi de gauche, puis l'arrière de la caisse
-    const tires = {}; for (const b of battants) if (b.d) tires[`${b.c}:${b.r}`] = b.dt;
-    const tiroirDedans = (c, r) => { if (!estTiroir(pl, c, r)) return ''; const f = facesOf(c, r), t = tires[`${c}:${r}`] || 0, clos = i => has[i] && !verre(i); if (!t && clos(f.haut) && clos(f.droite)) return '';
+    const tires = {}; for (const b of battants) if (b.d) tires[`${b.c}:${b.r}:${b.n}`] = b.dt;
+    const rangs = c => RANGS[pl.cols[c]] || [[1, pl.cols[c] - 2]], devants = (c, r) => rangs(c).map(([de, l], n) => tires[`${c}:${r}:${n}`] ? '' : devantTiroir(X[c] / k + de, -Y[r] / k + 1.35, l, pl.rows[r] - 2.7, 0, tint(pl.faces[`f:${c}:${r}`].split('|')[0])[0])).join('');
+    // la surface à toucher : toute la case, ou la moitié du tiroir
+    const devant = i => { const [, c, r, n = 0] = i.split(':').map(Number); if (!estTiroir(pl, c, r)) return path(corners(`f:${c}:${r}`)); const [de, l] = rangs(c)[n], x = X[c] / k + de, y = -Y[r] / k, h = pl.rows[r]; return path([[x, y, 0], [x + l, y, 0], [x + l, y + h, 0], [x, y + h, 0]].map(q => at3(...q))); };
+    const tiroirDedans = (c, r) => { if (!estTiroir(pl, c, r)) return ''; const f = facesOf(c, r), ts = rangs(c).map((_, n) => tires[`${c}:${r}:${n}`] || 0), clos = i => has[i] && !verre(i); if (!ts.some(Boolean) && clos(f.haut) && clos(f.droite)) return '';
       const x = X[c] / k, y = -Y[r] / k + 1.35, hex = tint(pl.faces[f.facade].split('|')[0])[0], g = (a, b, col, tr) => plan3([[x + 1.1, y + a, 0], [x + 1.1, y + a, -47], [x + 1.1, y + b, -47], [x + 1.1, y + b, 0]], col, '', tr, .55);
-      return g(1, 4.8, '#b9bcb7', '02') + g(2.1, 3.7, '#dcded9') + caisse(x + 1, y, pl.cols[c] - 2, pl.rows[r] - 2.7, t - 48, Math.min(0, t - 1.5), hex, 1, 0); };
-    const serrures = {}, face = (key, shades, op = 1, fold) => { if (!has[key]) return ''; if (verre(key)) return glace(key); if (SOFT[has[key].split('|')[0]]) return feutre(key, shades, op); if (/\|tiroir$/.test(has[key])) { const [, c, r] = key.split(':').map(Number); return devantTiroir(X[c] / k + 1, -Y[r] / k + 1.35, pl.cols[c] - 2, pl.rows[r] - 2.7, 0, hexOf(key)); } const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
+      return g(1, 4.8, '#b9bcb7', '02') + g(2.1, 3.7, '#dcded9') + rangs(c).map(([de, l], n) => caisse(x + de, y, l, pl.rows[r] - 2.7, ts[n] - 48, Math.min(0, ts[n] - 1.5), hex, 1, 0)).join(''); };
+    const serrures = {}, face = (key, shades, op = 1, fold) => { if (key[0] === 'f') { const [, c, r] = key.split(':').map(Number); if (estTiroir(pl, c, r)) return devants(c, r); } if (!has[key]) return ''; if (verre(key)) return glace(key); if (SOFT[has[key].split('|')[0]]) return feutre(key, shades, op); const [t, x, y] = key.split(':').map((v, i) => i ? +v : v), [col, v] = has[key].split('|');
       const pts = corners(key);
       const top = fold || t !== 'h' ? pts : pts.map(p => [p[0], p[1] - .32 * k]);   // les trous suivent la tôle surélevée
       const q = (fold ? back : front)(pts, hexOf(key), shades, op, t === 'h' ? [2, 3] : t === 'v' ? [1, 2] : [], t === 'h' ? [.19, 0, -.32] : t === 'v' ? [.27, .14, 0] : [.25, 0, 0], /^int/.test(v || ''), ronds(key, top))   // surélevée de 3 mm vers l'extérieur
@@ -406,7 +412,7 @@ const Core = (() => {
     }
     // porte ouverte : une tôle de 1,5 cm, unie à l'intérieur. On ne dessine que ses côtés tournés vers nous
     const zone = i => clic ? ` data-a="porte" data-v="${i}"` : '';
-    if (clic) for (const { i, p } of battants) if (!p) s += `<path${zone(i)} d="${path([P(+i.split(':')[1], +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2] + 1, 0), P(+i.split(':')[1], +i.split(':')[2] + 1, 0)])}" fill="#fff" fill-opacity="0"/>`;
+    if (clic) for (const { i, p } of battants) if (!p) s += `<path${zone(i)} d="${/\|tiroir$/.test(pl.faces[i.split(':').slice(0, 3).join(':')]) ? devant(i) : path([P(+i.split(':')[1], +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2], 0), P(+i.split(':')[1] + 1, +i.split(':')[2] + 1, 0), P(+i.split(':')[1], +i.split(':')[2] + 1, 0)])}" fill="#fff" fill-opacity="0"/>`;
     // plateaux à toucher : leur dessus et leur bord, sans déborder de la case
     if (clic) for (const i of tiroirs(pl)) { const [, c, r, n] = i.split(':').map(Number), f = `f:${c}:${r}`; if (pl.faces[f] && !(ouvert[f] > 0)) continue; const xa = X[c] / k + 1, xb = X[c + 1] / k - 1, ty = -Y[r] / k + hauteurPlateau(pl.rows[r], n), dp = /avant$/.test(pl.faces[i]) ? 34 : pl.D * .95;
       s += `<path${zone(i)} d="${path([[xa, ty, -dp], [xb, ty, -dp], [xb, ty, 0], [xb, ty - 3.8, 0], [xa, ty - 3.8, 0], [xa, ty, 0]].map(q => { const e = at3(...q); return [Math.min(e[0], X[c + 1]), e[1]]; }))}" fill="#fff" fill-opacity="0"/>`; }
@@ -417,10 +423,10 @@ const Core = (() => {
         + pq([[xm, ty + .5, 0], [xr, ty + .5, 0], [xr, ty + .5, m], [xm, ty + .5, m]], '#eceeea') + plat(xm, -3.3, .5, m, '#b4b7b2') + sans(xm, -.65, .05, m, '#dfe1dc') + sans(xm, -2.8, -2.1, m, '#d3d5d0') + sans(xm, -1.55, -1.25, m, '#33373a') + sans(xm, .22, .5, m, '#fafbf9')
         + pq([[xr, ty + .5, m], [xm, ty + .5, m], [xm, ty - 3.3, m], [xr, ty - 3.3, m]], '#54585b'); };
     // une porte garde toujours son groupe et sa serrure, ouverte ou fermée : l'app déplace l'image au lieu de la recharger
-    const fermees = clic ? portes(pl).filter(i => i in has).map(i => ({ i, c: +i.split(':')[1], r: +i.split(':')[2], fermee: 1 })) : [];
-    for (const b of [...battants, ...fermees].sort((p, q) => p.r - q.r || p.c - q.c || (p.p || 0) - (q.p || 0) || (p.ty || 0) - (q.ty || 0))) { if (b.fermee) { s += `<g${zone(b.i)}><path d="${path(corners(b.i))}" fill="#fff" fill-opacity="0"/>${serrures[b.i] || ''}</g>`; continue; }
+    const fermees = clic ? portes(pl).filter(i => !(ouvert[i] > 0)).map(i => ({ i, c: +i.split(':')[1], r: +i.split(':')[2], fermee: 1 })) : [];
+    for (const b of [...battants, ...fermees].sort((p, q) => p.r - q.r || p.c - q.c || (p.p || 0) - (q.p || 0) || (p.ty || 0) - (q.ty || 0))) { if (b.fermee) { s += `<g${zone(b.i)}><path d="${devant(b.i)}" fill="#fff" fill-opacity="0"/>${serrures[b.i] || ''}</g>`; continue; }
       // tiroir : la caisse sort sous le tube du haut, puis la façade, épaisse de 1,5 cm
-      if (b.d) { const { x0, y0, l, h, dt: d } = b, hex = tint(pl.faces[b.i].split('|')[0])[0], m = Math.max(0, d - 1.5), x1 = x0 + l, y1 = y0 + h, e = Math.min(9, d * .3), sombre = b.r ? is(b.c, b.r - 1) ? [[x0, y0 - 2, 0], [x1, y0 - 2, 0], [x1, y0 - 2 - e, 0], [x0, y0 - 2 - e, 0]] : null : [[x0, -socle, 0], [x1, -socle, 0], [x1, -socle, d], [x0, -socle, d]];
+      if (b.d) { const { x0, y0, l, h, dt: d } = b, hex = tint(pl.faces[`f:${b.c}:${b.r}`].split('|')[0])[0], m = Math.max(0, d - 1.5), x1 = x0 + l, y1 = y0 + h, e = Math.min(9, d * .3), sombre = b.r ? is(b.c, b.r - 1) ? [[x0, y0 - 2, 0], [x1, y0 - 2, 0], [x1, y0 - 2 - e, 0], [x0, y0 - 2 - e, 0]] : null : [[x0, -socle, 0], [x1, -socle, 0], [x1, -socle, d], [x0, -socle, d]];
         s += (sombre ? [1, .8, .6].map(v => `<path d="${path(sombre.map((q, i) => at3(...(i < 2 ? q : b.r ? [q[0], sombre[0][1] - e * v, 0] : [q[0], q[1], d * (.9 + v * .1)]))))}" fill="${INK}" fill-opacity=".06"/>`).join('') : '') + `<g${zone(b.i)}>` + caisse(x0, y0, l, h, 0, m, hex, 0, Math.max(.01, m))
           + plan3([[x1, y0, d], [x1, y0, d - 1.5], [x1, y1, d - 1.5], [x1, y1, d]], hex, 'cote', '012') + plan3([[x0, y1, d], [x1, y1, d], [x1, y1, d - 1.5], [x0, y1, d - 1.5]], hex, 'haut', '123') + devantTiroir(x0, y0, l, h, d, hex) + '</g>'; continue; }
       const { x0, y0, l, h, a } = b, sin = Math.sin(a), cos = Math.cos(a), x1 = x0 + l, fin = sh(Math.max(.4, .16 * k));
