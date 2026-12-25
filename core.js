@@ -81,11 +81,12 @@ const Core = (() => {
   const add = (a, b, k = 1) => { const o = { ...a }; for (const i in b) { o[i] = (o[i] || 0) + k * b[i]; } return o; };
   const clean = o => Object.fromEntries(Object.entries(o).filter(([, n]) => n));
   const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
-  // ordre d'affichage : petites pièces, tubes du plus long au plus court, panneaux par couleur (panneaux, plateaux, portes ; par petit côté puis grand côté)
-  const kind = v => v === 'tiroir' ? 4 : /^porte/.test(v) ? 3 : /^tablette/.test(v) ? 2 : /^plateau/.test(v) ? 1 : 0;
+  // ordre d'affichage : petites pièces, tubes du plus long au plus court, panneaux par couleur (panneaux de toutes formes, portes, puis plateaux, tablettes et tiroirs ; par petit côté puis grand côté)
+  const kind = v => v === 'tiroir' ? 4 : /^tablette/.test(v) ? 3 : /^plateau/.test(v) ? 2 : /^porte/.test(v) ? 1 : 0;
+  const FORMES = ['', 'troué', 'intérieur', 'plante', 'abîmé'];
   const order = id => { const p = parse(id);
     return p.fam === 's' ? Object.keys(SMALL).indexOf(p.name) : p.fam === 't' ? 1000 - p.len + (p.v ? .5 : 0)
-      : p.fam === 'p' ? 2000 + (p.col === VERRE ? 40 : SOFT[p.col] ? 41 + Object.keys(SOFT).indexOf(p.col) : Object.keys(COLORS).indexOf(p.col)) * 1e5 + kind(p.v) * 2e4 + p.a * 200 + p.b + (SOFT[p.col] ? MOTIFS.indexOf(p.v) * .2 : p.v ? .5 : 0) : 9e6; };
+      : p.fam === 'p' ? 2000 + (p.col === VERRE ? 40 : SOFT[p.col] ? 41 + Object.keys(SOFT).indexOf(p.col) : Object.keys(COLORS).indexOf(p.col)) * 1e5 + kind(p.v) * 2e4 + p.a * 200 + p.b + (SOFT[p.col] ? MOTIFS.indexOf(p.v) * .2 : !p.v ? 0 : FORMES.includes(p.v) ? FORMES.indexOf(p.v) * .1 : .5) : 9e6; };
   const sorted = ids => [...ids].sort((a, b) => order(a) - order(b) || a.localeCompare(b, 'fr'));
 
   /* Plan : { cols:[largeurs], rows:[hauteurs, du bas vers le haut], D: profondeur, off:{'c:r':1}, faces:{clé:'Couleur|variante'}, hide:[tubes absents, et boules absentes « s:x:niveau:z »] }
