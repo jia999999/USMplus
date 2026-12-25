@@ -102,3 +102,6 @@ main>.list{max-width:760px}
 @media(hover:hover){.tube:hover,.item:hover,.shelf button:hover,.pt:not(.on):hover,.edit[data-a]:hover{background:rgba(23,24,26,.07)}.btn:not(:disabled):hover,.chip:not(.on):not([style]):hover{background:var(--ink);color:#fff}.btn.dark:not(:disabled):hover{background:#35383b}#nav button:not(.on):hover{background:#33363a}.card:not(.on):hover{outline:2px solid var(--ink);outline-offset:-2px}.link:hover{text-decoration-thickness:2.5px}.pan:hover .pl{filter:brightness(.95)}}
 }
 @media(min-width:900px) and (max-width:1150px) and (min-height:500px){body{padding-left:176px}#nav{width:176px}main{padding:36px 28px 60px}.duo{gap:34px}.hero b.long{font-size:56px}.projets{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.item{grid-template-columns:78px minmax(0,1fr) auto;gap:10px}.item b{font-size:17px}.item .ghost{width:76px!important}.projets .cards{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}.comp{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}h1,.inv{font-size:42px}.hero b{font-size:80px}.couls{columns:320px}#toast{left:calc(50% + 88px)}}
+.card b.cote{display:block;letter-spacing:-.02em}
+@media(max-width:600px){.card b.cote{font-size:min(14px,3.4vw);white-space:nowrap}}
+@media(max-width:359px){.card b.cote{font-size:14px;white-space:normal}}
