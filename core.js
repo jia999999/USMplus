@@ -514,12 +514,31 @@ const Core = (() => {
         // la roue part vers l'intérieur du meuble ; derrière, tout est un peu plus petit
         if (roue) { const e = .1035 * k * (z ? 1 - q0 : 1), m = x === 0 ? -1 : 1; return `<g transform="matrix(${sh(m * e * 100) / 100} 0 0 ${sh(e * 100) / 100} ${sh(X0 - m * 64 * e)} ${sh(Y0 + foot * (z ? 1 - q0 : 1) - 76.5 * e)})" fill="none">${roulette(roue === 'frein')}</g>`; }
         return `<image href="chrome-pied${angle ? '-angle' : ''}.webp" x="${R(X0 - w / 2)}" y="${R(Y0 + foot + fw * .06 - fh)}" width="${R(w)}" height="${R(angle ? fh * .957 : fh)}"/>`; }).join('') + s; }
-    // ombre douce au sol, seulement sous les colonnes où quelque chose arrête la lumière : un panneau à plat, un plateau, une tablette ou un
-    // tiroir. Ailleurs, il ne reste que l'ombre fine des tubes du bas
-    if (low.length) { const plein = pl.cols.map((_, c) => usedFaces(pl).some(i => { const [t, x] = i.split(':'); return +x === c && (t === 'h' || t === 'p' || (t === 'f' && /\|tiroir/.test(pl.faces[i]))) && !pl.faces[i].startsWith(VERRE); }));
-      const sol = l => l.map(([x, z]) => { const p = P(x, 0, z); return [p[0], p[1] + foot * (nl + nb && z ? 1 - q0 : 1) + .6 * k]; }), flou = (d, n, o, pas) => Array.from({ length: n }, (_, i) => `<path d="${d}" stroke="${INK}" stroke-opacity="${(o - i * o / (n + 4)).toFixed(3)}" stroke-width="${R((1 + i) * pas * k)}"/>`).join('');
-      let o = ''; for (const key of poses) { const [t, a, b, z] = key.split(':'); if (+b || t === 'v' || (t === 'w' ? plein[a] : plein[a - 1] || plein[a])) continue; const [p, q] = sol(t === 'w' ? [[a, +z], [+a + 1, +z]] : [[a, 0], [a, 1]]); o += flou(`M${R(p[0])} ${R(p[1])}L${R(q[0])} ${R(q[1])}`, 4, .05, 1.1); }
-      for (let a = 0; a < plein.length; a++) if (plein[a]) { let b = a + 1; while (plein[b]) b++; const d = path(sol([[a, 0], [b, 0], [b, 1], [a, 1]])); o += `<path d="${d}" fill="${INK}" fill-opacity=".15"/>` + flou(d, 11, .034, .95); a = b; }
+    // Ombre au sol : chaque élément pose la sienne, à sa forme et à sa place. Près du sol, elle est nette et foncée ; plus haut, large et légère.
+    // Un élément plein cache aussi la lumière à ceux du dessus ; une tôle percée en laisse passer, le verre presque tout
+    if (low.length) { const sol = -socle - .6, dehors = (x, z) => at3(x, sol, -z), Xc = i => X[i] / k, ht = r => -Y[r] / k, D = pl.D;
+      // tache : un rectangle au sol (x0 à x1, z0 à z1, en cm), au bord fondu sur b cm de part et d'autre, d'opacité a au milieu
+      const tache = (x0, x1, z0, z1, b, a) => { if (a < .03) return ''; const n = k < 1.4 ? 5 : b < 3 ? 7 : 11, m = Math.min(x1 - x0, z1 - z0) / 2; let o = '';
+        // couches de plus en plus larges, aux coins ronds : leur somme fond régulièrement vers le bord
+        for (let i = 0; i < n; i++) { const e = b * (2 * (i + .5) / n - 1), ro = Math.min(m + e, 1.2 * b); if (ro <= 0) continue; const g = ro - e; o += `<path d="${path([dehors(x0 + g, z0 + g), dehors(x1 - g, z0 + g), dehors(x1 - g, z1 - g), dehors(x0 + g, z1 - g)])}" fill="${INK}" stroke="${INK}" stroke-width="${sh(2 * ro * k)}" stroke-linejoin="round" opacity="${(a / n).toFixed(4)}"/>`; } return o; };
+      const plein = v => v.startsWith(VERRE) ? .14 : /\|trou/.test(v) ? .72 : /\|plante/.test(v) ? .62 : 1, vus = usedFaces(pl), passe = {}; let o = '';
+      // à plat, de bas en haut : panneaux, plateaux, tablettes, tiroirs ; passe[c] : la lumière qui descend encore jusqu'au sol, à chaque hauteur
+      const plats = {}; for (const key of vus) { const [t, c, r, n] = key.split(':'), v = pl.faces[key]; let y, z = D;
+        if (t === 'h') y = ht(+r); else if (t === 'p') { y = ht(+r) + hauteurPlateau(pl.rows[r], +n); z = (/avant$/.test(v) ? 35 : D) - (sorti[key] || 0); } else if (t === 'f' && /\|tiroir/.test(v)) { y = ht(+r) + pl.rows[r] - hautTiroir(pl, c, +r); z = 48; } else continue;
+        (plats[c] ||= []).push([y, z, plein(v)]); }
+      for (let c = 0; c < pl.cols.length; c++) { const l = (plats[c] || []).sort((p, q) => p[0] - q[0]); let T = 1; passe[c] = [[-1, 1]];
+        for (const [y, z, op] of l) { const h = y + socle; o += tache(Xc(c), Xc(c + 1), 0, z, Math.min(10, 1.4 + h * .17), .34 * Math.exp(-h / 75) * op * T); T *= 1 - op * z / D; passe[c].push([y, T]); } }
+      const recu = (c, y) => c < 0 || c >= pl.cols.length ? 1 : (passe[c] || []).filter(q => q[0] < y + .1).at(-1)[1];
+      // debout : côtés, fonds, façades et portes fermées. Leur ombre est une bande étroite, juste dessous
+      for (const key of vus) { const [t, a, b] = key.split(':'), c = +a, r = +b, y = ht(r), h = y + socle; if (!'vbf'.includes(t) || (t === 'f' && (!has[key] || /\|tiroir/.test(pl.faces[key]))) || (r && vus.includes(`${t}:${c}:${r - 1}`))) continue;   // au-dessus d'un autre, son ombre est déjà dans la sienne
+        const lu = t === 'v' ? (recu(c - 1, y) + recu(c, y)) / 2 : (recu(c, y) + 1) / 2, al = .3 * Math.exp(-h / 28) * plein(pl.faces[key]) * lu, f = Math.min(8, 1.8 + h * .15), m = .9;
+        o += t === 'v' ? tache(Xc(c) - m, Xc(c) + m, 0, D, f, al) : tache(Xc(c), Xc(c + 1), t === 'b' ? D - m : -m, t === 'b' ? D + m : m, f, al); }
+      // tubes : un trait fin, qui s'efface vite avec la hauteur
+      for (const key of poses) { const [t, a, b, z] = key.split(':'), c = +a, h = ht(+b) + socle; if (t === 'v' || (+b && poses.has(`${t}:${a}:${b - 1}${z ? ':' + z : ''}`))) continue; const y = ht(+b) - .2, lu = t === 'd' ? (recu(c - 1, y) + recu(c, y)) / 2 : recu(c, y), al = .2 * Math.exp(-h / 14) * lu, f = Math.min(6, 1.3 + h * .14);
+        o += t === 'd' ? tache(Xc(c) - .7, Xc(c) + .7, 0, D, f, al) : tache(Xc(c), Xc(c + 1), D * +z - .7, D * +z + .7, f, al); }
+      // pots suspendus, puis le contact de chaque pied ou roulette
+      for (const [x, z, r, a] of [...potsDe(pl).map(([c, y, n]) => { const q = pots(pl.cols[c], D)[n], h = ht(y) + socle - 15; return [Xc(c) + q[0], D - q[1], 8, .26 * Math.exp(-h / 60) * recu(c, ht(y) - 1)]; }), ...(feet ? low.map(([x, z]) => [Xc(x), z * D, nl + nb ? 2.4 : 2.1, .36]) : [])])
+        for (const e of k < 1.4 ? [1.45, 1.05, .65] : [1.6, 1.32, 1.04, .76, .5]) { if (a < .02) continue; o += `<path d="${path(Array.from({ length: 16 }, (_, i) => dehors(x + r * e * Math.cos(i * Math.PI / 8), z + r * e * Math.sin(i * Math.PI / 8))))}" fill="${INK}" fill-opacity="${(a / (k < 1.4 ? 3 : 5)).toFixed(3)}"/>`; }
       s = o + s; }
     // en mode dessin, l'emplacement des tubes enlevés reste visible pour pouvoir les remettre
     if (pick) for (const n of noeuds(pl)) if (!held.has(n)) { const [x, l, z] = n.split(':'), p = P(x, l, z), r = Math.max(BW * (+z ? 1 - q0 : 1), 3); s += `<circle data-e="s:${n}" cx="${R(p[0])}" cy="${R(p[1])}" r="${sh(r)}" fill="#fff" fill-opacity=".75" stroke="#1f4e86" stroke-width="${sh(Math.max(1.2, TW * .22))}" stroke-dasharray="${sh(r * .5)} ${sh(r * .4)}"/>`; }
