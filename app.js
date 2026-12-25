@@ -140,7 +140,7 @@ const bySide = (l, side) => [...new Set(l.map(side))].map(a => l.filter(x => sid
 function vPieces() {
   const f = U.free, all = known(), by = k => all.filter(i => i[0] === k), tot = l => l.reduce((a, i) => a + nb(i), 0);
   let b = `<div class="row"><h1 class="inv">Inventaire</h1><div class="row" style="gap:4px"><div class="seg"><button data-a="free" data-v="1" class="${f ? 'on' : ''}" aria-pressed="${f}">Libre</button><button data-a="free" data-v="" class="${f ? '' : 'on'}" aria-pressed="${!f}">Total</button></div><button class="icon" data-a="settings" aria-label="Réglages" style="margin-right:-12px"><svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M2 6h18M2 16h18"/><circle cx="14" cy="6" r="3" fill="var(--bg)"/><circle cx="8" cy="16" r="3" fill="var(--bg)"/></svg></button></div></div>
-  <div class="tabs">${[['tubes', 'Tubes et boules'], ['panneaux', 'Panneaux'], ['autres', 'Autres']].map(([k, t]) => `<button data-a="sub" data-v="${k}" class="${U.sub === k ? 'on' : ''}" aria-pressed="${U.sub === k}">${t}</button>`).join('')}</div>`;
+  <div class="tabs">${[['tubes', 'Tubes et quincaillerie'], ['panneaux', 'Panneaux'], ['autres', 'Autres']].map(([k, t]) => `<button data-a="sub" data-v="${k}" class="${U.sub === k ? 'on' : ''}" aria-pressed="${U.sub === k}">${t}</button>`).join('')}</div>`;
   if (!hasData()) return b + `<div class="sec"><h2>Ton stock est vide</h2><p>Importe ton inventaire, ou ajoute tes pièces depuis « + Reçu ».</p><button class="btn dark big" data-a="import">Importer mon inventaire</button></div>`;
   if (U.sub === 'tubes') {
     const t = by('t');
