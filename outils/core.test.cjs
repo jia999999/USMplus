@@ -265,3 +265,15 @@ test('deux tiroirs côte à côte dans une case de 75 × 50 : deux pièces, deux
   assert.deepEqual(C.portes(p()), ['f:0:0', 'f:0:0:1']); assert.deepEqual(C.ecarts(C.calc(p()), p()), { nombre: [], type: [] });
   for (const o of [{}, { 'f:0:0': 1 }, { 'f:0:0:1': 1 }, { 'f:0:0': .4, 'f:0:0:1': 1 }]) { const s = C.draw(p(), { w: 300, h: 200, ouvert: o, clic: true }).svg; assert.ok(!/NaN|undefined/.test(s)); for (const i of ['f:0:0', 'f:0:0:1']) assert.ok(s.includes(`data-v="${i}"`)); }
 });
+
+test('tiroir plus bas que sa case : il pend en haut, garde sa hauteur dans la liste', () => {
+  const p = (v, h = 35, x = {}) => ({ cols: [75], rows: [h], D: 50, off: {}, hide: [], faces: { 'f:0:0': 'Blanc|' + v }, ...x });
+  assert.deepEqual(C.tiroirsDe(p('tiroir'), 'f:0:0'), ['tiroir petit', 'tiroir moyen', 'tiroir grand', 'tiroir']);
+  assert.deepEqual(C.tiroirsDe(p('tiroir', 50), 'f:0:0'), ['tiroir petit', 'tiroir moyen', 'tiroir grand', 'tiroir haut']);
+  assert.deepEqual(C.tiroirsDe(p('tiroir', 35, { D: 35 }), 'f:0:0'), []); assert.deepEqual(C.tiroirsDe(p('tiroir', 35, { cols: [50] }), 'f:0:0'), []);
+  const ok = (v, h) => C.faceOk(p(v, h), 'f:0:0', v, 'Blanc'); assert.ok(ok('tiroir moyen', 35)); assert.ok(ok('tiroir moyen', 17.5)); assert.ok(!ok('tiroir grand', 17.5)); assert.ok(!ok('tiroir', 50)); assert.ok(!ok('tiroir douze', 35)); assert.ok(!ok('tiroir x', 35));
+  assert.deepEqual(Object.entries(C.calc(p('tiroir moyen'))).filter(([i]) => /tiroir/.test(i)), [['p|Blanc|17.5|39.5|tiroir', 2]]);
+  assert.equal(C.portes(p('tiroir moyen')).length, 2); assert.ok(!C.faceOk(p('tiroir moyen'), 'p:0:0:0', 'plateau', 'Blanc')); assert.deepEqual(C.ecarts(C.calc(p('tiroir moyen')), p('tiroir moyen')), { nombre: [], type: [] });
+  // l'enregistrement et la synchro ne l'effacent pas
+  for (const v of ['tiroir', 'tiroir petit', 'tiroir moyen', 'tiroir grand']) assert.equal(C.tidy({ v: 1, libre: {}, meubles: [], projets: [{ id: 'x', nom: 'x', plan: p(v) }] }).projets[0].plan.faces['f:0:0'], 'Blanc|' + v);
+});
