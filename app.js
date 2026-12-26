@@ -311,7 +311,7 @@ function zGarde(B) { const have = zStock(B), m = zManque(B.plan, have); B.bon ||
   if (B.allege) { const p = copy(B.plan), n = zAllege(p, have); if (zOk(p, have)) { B.plan = p; B.bon = copy(p); setTimeout(() => toast(`${pl(n, 'panneau').replace('panneaus', 'panneaux')} ${n > 1 ? 'n’ont pas été posés' : 'n’a pas été posé'} : tu n’en as pas à cette taille.`), 0); return; } }
   if (C.sum(m) <= C.sum(zManque(B.bon, have))) { B.bon = copy(B.plan); return; }   // le stock a changé entre-temps : on peut toujours alléger
   B.plan = copy(B.bon); fitCell(B); zNon(m); }
-const zReste = () => { const h = zStock({}), r = f => C.sum(Object.fromEntries(Object.entries(h).filter(([k, v]) => v > 0 && f(k)))); return `Il te reste ${pl(r(k => k === 's|boule'), 'boule')}, ${pl(r(k => k[0] === 't'), 'tube')} et ${pl(r(k => k[0] === 'p' && !k.endsWith('|' + C.SERRE)), 'panneau').replace('panneaus', 'panneaux')}.`; };
+const zReste = () => { const h = zStock({}), r = f => C.sum(Object.fromEntries(Object.entries(h).filter(([k, v]) => v > 0 && f(k)))); return `Tu as ${pl(r(k => k === 's|boule'), 'boule')}, ${pl(r(k => k[0] === 't'), 'tube')} et ${pl(r(k => k[0] === 'p' && !k.endsWith('|' + C.SERRE)), 'panneau').replace('panneaus', 'panneaux')} disponibles.`; };
 // ce qui manque à chacun, dans l'ordre de la liste : seulement si des pièces sont parties depuis
 const zEtat = () => { let have = zTotal(); return new Map(zFuturs().map(x => { const need = C.calc(x.plan), lack = C.lacking(need, have); have = C.add(have, need, -1); return [x.id, { need, lack }]; })); };
 // la rubrique, au bas de la page Projets, présentée comme la liste des projets
