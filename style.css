@@ -106,3 +106,8 @@ main>.list{max-width:760px}
 @media(max-width:600px){.card b.cote{font-size:min(14px,3.4vw);white-space:nowrap}}
 @media(max-width:359px){.card b.cote{font-size:14px;white-space:normal}}
 .dessin .chip:disabled{opacity:.35}
+#zero{padding-top:36px;scroll-margin-top:0}
+#zero h1{min-width:0}#zero .btn{white-space:nowrap}#zero .btn{flex:none}
+@media(max-width:600px){#zero h1{font-size:min(38px,9vw);white-space:nowrap}}
+@media(min-width:900px){#zero h1{font-size:32px}}
+@media(max-width:350px){#zero h1{font-size:7.8vw}}
