@@ -307,3 +307,13 @@ test('meubles imaginés (repartir à 0) : gardés, nettoyés, et sans effet sur 
   const t = C.tidy({ ...d, futurs: [{ id: 'z1', nom: 'Salon', plan }, { id: 'z2', nom: 'Sans dessin' }, null] });
   assert.deepEqual(t.futurs.map(x => x.nom), ['Salon']); assert.equal(C.tidy(d).futurs, undefined); assert.deepEqual(C.manques(t), C.manques(C.tidy(d)));
 });
+
+test('règle USM : un panneau intérieur debout entre deux cases, et nulle part ailleurs par défaut', () => {
+  const P = { cols: [75, 50], rows: [35, 35], D: 35, off: { '1:1': 1 }, hide: [], faces: { 'v:0:0': 'Blanc', 'v:1:0': 'Blanc', 'v:1:1': 'Rouge', 'v:2:0': 'Blanc', 'h:0:1': 'Blanc' } };
+  assert.deepEqual(C.cloisons(P), ['v:1:0']); assert.ok(!C.entreDeux(P, 'h:0:1') && !C.entreDeux(P, 'v:1:1') && !C.entreDeux(P, 'v:0:0'));
+  let m = C.accorde(P, []); assert.equal(P.faces['v:1:0'], 'Blanc|intérieur'); assert.equal(P.faces['v:1:1'], 'Rouge'); assert.equal(P.faces['h:0:1'], 'Blanc');
+  P.off = {}; m = C.accorde(P, m); assert.equal(P.faces['v:1:1'], 'Rouge|intérieur'); P.off = { '1:0': 1 }; m = C.accorde(P, m); assert.equal(P.faces['v:1:0'], 'Blanc');
+  P.faces['v:1:1'] = 'Blanc'; C.accorde(P, m); assert.equal(P.faces['v:1:1'], 'Blanc');   // choisi à la main : gardé
+  const st = { 's|boule': 80, 's|pied': 40, 's|connecteur': 400, 't|350|': 80, 't|500|': 40, 't|750|': 60, 'p|Blanc|35|75|': 30, 'p|Blanc|35|50|': 30, 'p|Blanc|35|35|': 30 };
+  for (const s of [st, { ...st, 'p|Blanc|35|35|intérieur': 9 }]) { const l = C.suggest(s, {}).list, v = l.flatMap(i => C.cloisons(i.plan).map(k => i.plan.faces[k]).filter(Boolean)); assert.ok(l.some(i => i.plan.cols.length > 1)); assert.ok(v.every(x => /\|intérieur$/.test(x))); assert.equal(v.length > 0, 'p|Blanc|35|35|intérieur' in s); }
+});

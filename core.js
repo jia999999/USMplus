@@ -145,6 +145,12 @@ const Core = (() => {
     const [col, v] = pl.faces[key].split('|'), [a, b] = faceDim(pl, key);
     return /^tiroir/.test(v || '') ? panelId(col, tailleDe(v) || a, 39.5, 'tiroir') : v === 'plateau avant' ? panelId(col, 35, b, 'plateau') : v === 'bas' ? panelId(col, 35, b) : panelId(col, a, b, v === 'lisse' ? 'vertical' : v === 'coulissante' ? 'porte' : v);
   }
+  /* Paroi entre deux cases voisines : la règle USM y met un panneau intérieur, percé tout autour, pour fixer portes, plateaux ou tablettes des deux
+     côtés. Seulement debout : dessus et dessous restent des panneaux normaux */
+  const entreDeux = (pl, k) => { const [t, c, r] = k.split(':'), ok = x => x >= 0 && x < pl.cols.length && +r < pl.rows.length && !pl.off?.[`${x}:${r}`]; return t === 'v' && ok(c - 1) && ok(+c); };
+  const cloisons = pl => pl.rows.flatMap((_, r) => pl.cols.map((_, c) => `v:${c}:${r}`)).filter(k => entreDeux(pl, k));
+  // une paroi du bord se retrouve entre deux cases, ou l'inverse : son panneau suit. Celles qui n'ont pas changé de place ne bougent pas
+  const accorde = (pl, avant) => { const now = cloisons(pl), F = pl.faces; for (const k of now) if (!avant.includes(k) && COLORS[F[k]] && faceOk(pl, k, 'intérieur', F[k])) F[k] += '|intérieur'; for (const k of avant) if (!now.includes(k) && /\|intérieur$/.test(F[k] || '')) F[k] = F[k].split('|')[0]; return now; };
   const usedFaces = pl => { const ok = new Set(); for (const [c, r] of cells(pl)) { const f = facesOf(c, r); (pl.rows.length ? Object.values(f) : [f.bas]).forEach(k => ok.add(k)); places(pl.rows[r] || 0).forEach(n => ok.add(`p:${c}:${r}:${n}`)); }
     return Object.keys(pl.faces).filter(k => pl.faces[k] && ok.has(k)); };
   // boules tenues par au moins un tube : une boule sans tube disparaît avec lui
@@ -791,13 +797,13 @@ const Core = (() => {
       for (const k of keys) delete faces[k]; return false; };
     const X = [...cols.keys()], level = l => { const ks = X.map(c => `h:${c}:${l}`); if (!put(ks, [''], true) && !put(ks, ['troué'], true)) for (const k of ks) if (!put([k], [''], true)) { faces[k] = main; used.add(main); } };
     level(n); level(0); for (let l = 1; l < n; l++) level(l);
-    let sides = 0, backs = 0, doors = 0; const S1 = [], B1 = [];
+    let sides = 0, backs = 0, doors = 0; const S1 = [], B1 = [], M1 = [];
     for (let r = 0; r < n; r++) {
       if (rows[r] > 50) continue;   // grande hauteur : on laisse ouvert, comme une penderie
       if (put([`v:0:${r}`, `v:${C1}:${r}`], ['', 'troué'])) { sides++; S1[r] = 1; }
-      for (let x = 1; x < C1; x++) put([`v:${x}:${r}`], ['intérieur', '']);
+      let m = 1; for (let x = 1; x < C1; x++) if (!put([`v:${x}:${r}`], ['intérieur'])) m = 0; M1[r] = m;   // sans panneau intérieur, on laisse ouvert
       if (put(X.map(c => `b:${c}:${r}`), ['', 'troué'])) { backs++; B1[r] = 1; } }
-    for (let r = 0; r < n; r++) if (S1[r] && B1[r] && cols.every(w => doorOk(w, rows[r])) && put(X.map(c => `f:${c}:${r}`), ['porte'])) doors += C1;
+    for (let r = 0; r < n; r++) if (S1[r] && B1[r] && M1[r] && cols.every(w => doorOk(w, rows[r])) && put(X.map(c => `f:${c}:${r}`), ['porte'])) doors += C1;
     return { plan: { cols: [...cols], rows: [...rows], D, off: {}, hide: [], faces }, sides: sides / n, backs: backs / n, doors, tints: used.size };
   }
   function shapes(have, { W: mW = 999, H: mH = 999, D: mD = 999 } = {}, most) {
@@ -864,6 +870,6 @@ const Core = (() => {
     const seen = new Set(), fix = (l, k) => l.filter(x => x && typeof x === 'object').map((x, i) => { const o = { ...x, nom: String(x.nom ?? 'Sans nom').slice(0, 80) }; if (!id(x.id) || seen.has(x.id)) o.id = k + i + 'r' + seen.size; seen.add(o.id); if (x.plan) { const p = plan(x.plan); if (p) o.plan = p; else delete o.plan; } if (x.demonte) o.demonte = Array.isArray(x.demonte) ? x.demonte.filter(id) : []; return o; });
     return { ...d, meubles: fix(d.meubles, 'm'), projets: fix(d.projets, 'p'), ...(Array.isArray(d.futurs) ? { futurs: fix(d.futurs, 'z').filter(x => x.plan) } : {}), ...(d.cherche ? { cherche: Object.fromEntries(Object.entries(d.cherche).filter(([i, n]) => i.length < 90 && /^[tpsa]\|./.test(i) && Number.isInteger(n) && n > 0)) } : {}), journal: (Array.isArray(d.journal) ? d.journal : []).filter(j => j && j.t).slice(0, 100) };
   }
-  return { horsTout, inosCol, nomInos, SERRE, SERRES, serre, TIROIRS, estTiroir, tiroirsDe, hautTiroir, tailleDe, tiroirDe, reglette, MECA, abattantes, calcMeuble, estEscamote, tiroirs, plateauBas, estCoulisse, portes, POTS, potOk, potsDe, dessinPot, potDefs, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, BRAS, brasPose, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
+  return { entreDeux, cloisons, accorde, horsTout, inosCol, nomInos, SERRE, SERRES, serre, TIROIRS, estTiroir, tiroirsDe, hautTiroir, tailleDe, tiroirDe, reglette, MECA, abattantes, calcMeuble, estEscamote, tiroirs, plateauBas, estCoulisse, portes, POTS, potOk, potsDe, dessinPot, potDefs, ROUES, roulette, SOFT, MOTIFS, rainures, manques, recu, dispo, places, tringleOk, tringles, dedans, ecart, ecarts, VERRE, tint, ferrure, pots, suivre, hautObjet, BRAS, brasPose, sizes, panelOk, doorOk, faceOk, faceDim, objet, drawObjet, kind, tidy, badEdges, joints, noeuds, COLORS, TUBES, FENDUS, SMALL, fr, panelId, parse, name, add, clean, sum, sorted, cells, facesOf, edges, usedFaces, faceId, calc, dims, draw, lacking, partsOf, projectState, where, total, TYPES, fit, suggest, mix, versions, clearOut, rivals, newPlan, valid };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
