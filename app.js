@@ -252,13 +252,13 @@ function vIdees() {
   if (U.opt) b += `<div class="soft">Taille maximum</div><div class="three opts">${Object.entries(MAXI).map(([k, [n, l]]) => `<label class="f">${n}<select data-c="maxi" data-i="${k}"><option value="">Libre</option>${l.map(x => `<option value="${x}" ${+U.maxi[k] === x ? 'selected' : ''}>${fr(x)} cm</option>`).join('')}</select></label>`).join('')}</div>
     <label class="f">Et si je démonte<select data-c="idem"><option value="">Aucun meuble</option>${S.meubles.map(m => `<option value="${m.id}" ${U.dem === m.id ? 'selected' : ''}>${esc(m.nom)}</option>`).join('')}</select></label>
     <label class="ck"><input type="checkbox" data-c="keep" ${U.keep ? 'checked' : ''}><span>Garder de côté les pièces de mes projets</span></label>`;
-  if (!res) return b + '<p class="soft" role="status">Je cherche les meilleures combinaisons…</p></div>';
+  const tip = '<button class="tip" data-a="zero"><b>Repartir à 0</b><span>Un dessin vide, où tu ne poses que les pièces que tu as.</span></button>';
+  if (!res) return b + `<p class="soft" role="status">Je cherche les meilleures combinaisons…</p>${tip}</div>`;
   if (many) { U.ideas = res.list; const n = C.sum(have) - C.sum(res.left);
-    return b + (res.list.length ? `<p style="margin:6px 0 0"><b>${res.list.length > 1 ? `Ces ${res.list.length} meubles sont montables en même temps.` : 'Un seul meuble tient avec ce stock.'}</b> <span class="soft">Ils utilisent ${pl(n, 'pièce')}.</span></p><div class="cards">${res.list.map((x, i) => ideaCard(x, 'idea', i)).join('')}</div>${res.list.length > 1 ? `${S.projets.length && !U.keep ? prio(S.projets.map(p => p.nom)).replace('Le faire', 'Les faire') : ''}<button class="btn" style="margin-top:14px" data-a="iall">En faire des projets</button>` : ''}` : '<p>Pas assez de pièces libres pour ces dimensions.</p>') + '</div>'; }
-  const l = U.type ? res.list.filter(i => i.type === U.type) : C.mix(res.list), lim = U.more ? 99 : 8; U.ideas = l; const y = res.buy;
-  if (y) U.buy = y.best;
+    return b + (res.list.length ? `<p style="margin:6px 0 0"><b>${res.list.length > 1 ? `Ces ${res.list.length} meubles sont montables en même temps.` : 'Un seul meuble tient avec ce stock.'}</b> <span class="soft">Ils utilisent ${pl(n, 'pièce')}.</span></p><div class="cards">${res.list.map((x, i) => ideaCard(x, 'idea', i)).join('')}</div>${res.list.length > 1 ? `${S.projets.length && !U.keep ? prio(S.projets.map(p => p.nom)).replace('Le faire', 'Les faire') : ''}<button class="btn" style="margin-top:14px" data-a="iall">En faire des projets</button>` : ''}` : '<p>Pas assez de pièces libres pour ces dimensions.</p>') + tip + '</div>'; }
+  const l = U.type ? res.list.filter(i => i.type === U.type) : C.mix(res.list), lim = U.more ? 99 : 8; U.ideas = l;
   return b + `<div class="cards">${l.slice(0, lim).map((x, i) => ideaCard(x, 'idea', i)).join('') || `<p style="grid-column:1/-1">Rien de possible pour ${U.type ? `« ${C.TYPES[U.type]} »` : 'ces dimensions'}, même en achetant quelques pièces.</p>`}</div>${l.length > lim ? `<button class="btn" style="margin-top:14px" data-a="imore">Voir ${pl(l.length - lim, 'autre')}</button>` : ''}
-  ${y ? `<button class="tip" data-a="ibuy"><small>À acheter en priorité</small><b>${y.n} × ${esc(C.name(y.id).toLowerCase())}</b><span>${y.opens > 1 ? `Avec ${y.n > 1 ? 'ces pièces' : 'cette pièce'}, au moins ${y.opens} formats de plus deviennent possibles` : 'Un format de plus devient possible'}, par exemple : ${C.TYPES[y.best.type].toLowerCase()} de ${dimTxt(y.best.plan)}.</span></button>` : ''}</div>`;
+  ${tip}</div>`;
 }
 // Fiche d'une idée : couleurs, pièces, et ce que le reste permet encore
 function sIdee() { const i = U.idea, have = stockFor(), vs = C.versions(i, have); U.vers = vs;
@@ -293,29 +293,53 @@ function vProjet(p) {
   <div class="row" style="margin-top:22px">${k ? `<button class="link" data-a="up" data-v="${p.id}">Passer en priorité</button>` : '<span></span>'}<button class="link bad" data-a="pdel" data-v="${p.id}">Supprimer le projet</button></div></div></div>`;
 }
 
+/* ---------- Repartir à 0 : le même dessin, mais seulement avec les pièces qu'on a ---------- */
+const zStock = B => C.clean(B.tout ? S.meubles.reduce((a, m) => C.add(a, m.parts), S.libre) : S.libre);
+const zManque = (P, have) => C.lacking(C.calc(P), have), zOk = (P, have) => !C.sum(zManque(P, have));
+const zNu = P => { const p = copy(P); p.faces = {}; delete p.pots; delete p.tringles; return p; };
+// la structure seule tient-elle avec ce stock, une fois f appliqué ? (les panneaux trop grands ou en trop s'enlèvent tout seuls)
+const zTient = (B, f) => { const p = zNu(B.plan); f(p); return zOk(p, zStock(B)); };
+// enlève les panneaux qu'on n'a pas, en commençant par les derniers posés
+function zAllege(P, have) { let n = C.sum(zManque(P, have)), k = 0; for (const f of Object.keys(P.faces).reverse()) { if (!n) break; const v = P.faces[f]; delete P.faces[f]; const m = C.sum(zManque(P, have)); if (m < n) { n = m; k++; } else P.faces[f] = v; } return k; }
+// première case : la plus proche de 75 × 35 × 35 que le stock permet, et si possible avec des panneaux à cette taille
+function zDepart(have) { let best = null, bd = 1e9; const l = C.TUBES.map(x => x / 10), pan = new Set(Object.keys(have).filter(i => i[0] === 'p' && have[i] > 0).map(i => C.parse(i)).filter(p => !/^(porte|plateau|tablette|tiroir|serre)/.test(p.v || '')).map(p => p.a + '|' + p.b)), sans = (a, b) => pan.has(Math.min(a, b) + '|' + Math.max(a, b)) ? 0 : 30; for (const w of l) for (const h of l) for (const D of l) { const d = Math.abs(w - 75) + Math.abs(h - 35) * 1.5 + Math.abs(D - 35) * 1.2 + sans(w, D) + sans(h, D) + sans(w, h), p = { cols: [w], rows: [h], D, off: {}, hide: [], faces: {} }; if (d < bd && zOk(p, have)) { best = p; bd = d; } } return best; }
+const zCoul = have => { const c = new Set(Object.keys(have).filter(i => i[0] === 'p' && have[i] > 0 && !i.endsWith('|' + C.SERRE)).map(i => C.parse(i).col)); return c; };
+const zNon = l => setTimeout(() => toast(`Tu n’as pas ce qu’il faut : il manque ${lackTxt(l)}.`), 0);
+// passe avant chaque affichage : un changement qui demande une pièce absente est annulé
+function zGarde(B) { const have = zStock(B), m = zManque(B.plan, have); if (!C.sum(m)) { B.bon = copy(B.plan); return; }
+  if (B.allege) { const p = copy(B.plan), n = zAllege(p, have); if (zOk(p, have)) { B.plan = p; B.bon = copy(p); setTimeout(() => toast(`${pl(n, 'panneau').replace('panneaus', 'panneaux')} ${n > 1 ? 'n’ont pas été posés' : 'n’a pas été posé'} : tu n’en as pas à cette taille.`), 0); return; } }
+  if (C.sum(m) <= C.sum(zManque(B.bon, have))) { B.bon = copy(B.plan); return; }   // le stock a changé entre-temps : on peut toujours alléger
+  B.plan = copy(B.bon); fitCell(B); zNon(m); }
+const zReste = B => { const h = zStock(B), n = C.calc(B.plan), r = f => C.sum(Object.fromEntries(Object.entries(h).filter(([k]) => f(k)).map(([k, v]) => [k, Math.max(0, v - (n[k] || 0))]))); return `Il te reste ${pl(r(k => k === 's|boule'), 'boule')}, ${pl(r(k => k[0] === 't'), 'tube')} et ${pl(r(k => k[0] === 'p' && !k.endsWith('|' + C.SERRE)), 'panneau').replace('panneaus', 'panneaux')}.`; };
+// meubles à démonter pour ce dessin : ceux qui comblent le plus de manques d'abord
+const zDemonte = P => { let have = { ...S.libre }, l = []; for (;;) { const m = zManque(P, have); if (!C.sum(m)) return l; const g = S.meubles.filter(x => !l.includes(x.id)).map(x => [x, C.sum(m) - C.sum(zManque(P, C.add(have, x.parts)))]).sort((a, b) => b[1] - a[1])[0]; if (!g || !g[1]) return l; l.push(g[0].id); have = C.add(have, g[0].parts); } };
 /* ---------- Dessiner par cases ---------- */
 const LENS = [...C.TUBES].reverse().map(x => x / 10);
-const sel = (k, i, v, lab) => `<select data-b="${k}" data-i="${i}" aria-label="${lab}">${[...new Set([...LENS, v])].sort((a, b) => a - b).map(x => `<option value="${x}" ${x === v ? 'selected' : ''}>${fr(x)}</option>`).join('')}</select>`;
+const sel = (k, i, v, lab, peut) => `<select data-b="${k}" data-i="${i}" aria-label="${lab}">${[...new Set([...LENS, v])].sort((a, b) => a - b).map(x => `<option value="${x}" ${x === v ? 'selected' : peut && !peut(x) ? 'disabled' : ''}>${fr(x)}</option>`).join('')}</select>`;
 function vBuild() {
-  const B = U.build, P = B.plan, [c, r] = B.cell, off = P.off[`${c}:${r}`], f = C.facesOf(c, r), need = C.calc(P), dp = B.kind === 'm' ? null : C.dispo(S, B.id), have = dp && dp.have, avantLui = dp && dp.before.length, la = have ? C.sum(C.lacking(need, S.libre)) : 0, lack = have ? C.lacking(need, have) : {}, n = C.sum(lack);
+  const B = U.build, P = B.plan, [c, r] = B.cell, off = P.off[`${c}:${r}`], f = C.facesOf(c, r), need = C.calc(P), Z = B.zero && zStock(B), dp = B.kind === 'm' || Z ? null : C.dispo(S, B.id), have = dp && dp.have, avantLui = dp && dp.before.length, la = have ? C.sum(C.lacking(need, S.libre)) : 0, lack = have ? C.lacking(need, have) : {}, n = C.sum(lack);
   // chaque bouton est à la place du côté sur le dessin : [nom, rangée, colonne] ; le fond part en haut à droite, comme la perspective
   const lab = { haut: ['Dessus', 1, 2], fond: ['Fond', 1, 3], gauche: ['Gauche', 2, 1], facade: ['Façade', 2, 2], droite: ['Droite', 2, 3], bas: ['Dessous', 3, 2] };
-  const rows = P.rows.map((_, i) => P.rows.length - 1 - i);
-  return `<div class="duo dessin"><div class="g"><div class="row"><button class="link" data-a="bcancel" style="margin-top:-12px">Annuler</button></div><h1>${B.kind === 'm' ? 'Forme du meuble' : 'Dessine ton meuble'}</h1>
+  const rows = P.rows.map((_, i) => P.rows.length - 1 - i), peut = (k, i) => Z && (x => zTient(B, p => k === 'D' ? p.D = x : p[k][i] = x));
+  const zc = Z && zCoul(Z), pris = Z && zDemonte(P), clash = Z ? C.rivals(S, { id: '?', nom: '', plan: P, demonte: pris }) : [];
+  // dans la couleur choisie, reste-t-il un panneau pour ce côté ?
+  const pose = key => ['', 'troué', 'intérieur', 'plante', 'porte', 'coulissante', 'porte escamotable', ...C.MOTIFS, 'lisse'].some(v => C.faceOk(P, key, v, B.col) && zOk({ ...P, faces: { ...P.faces, [key]: B.col + (v ? '|' + v : '') } }, Z));
+  return `<div class="duo dessin"><div class="g"><div class="row"><button class="link" data-a="bcancel" style="margin-top:-12px">Annuler</button></div><h1>${Z ? 'Repartir à 0' : B.kind === 'm' ? 'Forme du meuble' : 'Dessine ton meuble'}</h1>${Z ? `<div class="chips">${[['', 'Mes pièces libres'], ['1', 'Avec mes meubles démontés']].map(([v, n]) => `<button class="chip${!!v === !!B.tout ? ' on' : ''}" data-a="ztout" data-v="${v}" aria-pressed="${!!v === !!B.tout}">${n}</button>`).join('')}</div>` : ''}
   <label class="f">Nom<input type="text" id="bname" maxlength="60" value="${esc(B.nom)}" placeholder="Ex. : Bibliothèque salon"></label>
   <div data-tubes style="cursor:pointer">${drawing(P, 350, 230, { lack: tubeLack(lack), feet: feet(need), pick: true })}</div>
   <small style="display:block;margin-top:8px">Touche un tube ou une boule du dessin pour l’enlever. Touche le pointillé pour le remettre.${B.kind === 'm' ? (suit(S.meubles.find(x => x.id === B.id)) ? ' La liste de pièces suivra le dessin.' : ' Ce dessin ne change pas la liste de pièces du meuble.') : ''}</small>
   <div class="soft" style="margin-top:6px">${dimTxt(P)} : ${pl(need['s|boule'] || 0, 'boule')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 't'))), 'tube')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 'p'))), 'panneau').replace('panneaus', 'panneaux')}</div>
   ${have ? `<b class="${n ? 'bad' : ''}">${!n ? 'Tout est en stock libre' : !la ? `Tout est en stock, mais ${pl(n, 'pièce')} ${n > 1 ? 'sont réservées' : 'est réservée'} par tes autres projets` : 'Il manque ' + pl(n, 'pièce') + (avantLui ? ', une fois tes autres projets servis' : '')}</b>` : ''}
+  ${Z ? `<b>Tu as toutes les pièces.</b> <span class="soft">${zReste(B)}</span>${pris.length ? `<div class="soft">À démonter : ${esc(et(pris.map(id => S.meubles.find(m => m.id === id).nom)))}.</div>` : ''}${clash.length ? prio(clash) : ''}` : ''}
   </div><div class="d"><div class="sec"><h2>Cases, vues de face (cm)</h2><small>Touche une case pour la choisir, encore une fois pour l’enlever, et + pour la remettre.</small><div class="grid" style="grid-template-columns:70px repeat(${P.cols.length},minmax(62px,1fr))">
-  ${rows.map(i => sel('rows', i, P.rows[i], 'Hauteur de l’étage ' + (i + 1)) + P.cols.map((_, j) => { const o = P.off[`${j}:${i}`], on = j === c && i === r; return `<button class="cell${o ? ' off' : ''}${on ? ' on' : ''}" data-a="cell" data-v="${j}:${i}" aria-pressed="${on}" aria-label="Colonne ${j + 1}, étage ${i + 1}${o ? ', vide : ajouter' : on ? ' : enlever' : ''}">${o ? '+' : on ? '×<small>Enlever</small>' : ''}</button>`; }).join('')).join('')}
-  <span></span>${P.cols.map((w, j) => sel('cols', j, w, 'Largeur de la colonne ' + (j + 1))).join('')}</div>
-  <div class="chips"><button class="chip" data-a="grow" data-v="rows" ${P.rows.length > 7 ? 'disabled' : ''}>+ Étage</button><button class="chip" data-a="grow" data-v="cols" ${P.cols.length > 5 ? 'disabled' : ''}>+ Colonne</button>${P.rows.length > 1 ? '<button class="chip" data-a="shrink" data-v="rows">− Étage</button>' : ''}${P.cols.length > 1 ? '<button class="chip" data-a="shrink" data-v="cols">− Colonne</button>' : ''}</div>
-  <label class="f">Profondeur${sel('D', 0, P.D, 'Profondeur')}</label>
-  <h3 style="margin:18px 0 0">Au sol</h3><div class="chips" style="margin-top:10px">${[['', 'Pieds'], ['libre', 'Roulettes sans frein'], ['avant', 'Frein devant'], ['frein', 'Roulettes avec frein']].map(([v, n]) => `<button class="chip${(P.roues || '') === v ? ' on' : ''}" data-a="roues" data-v="${v}" aria-pressed="${(P.roues || '') === v}">${n}</button>`).join('')}</div>${P.roues ? `<p class="soft" style="margin:8px 0 0">${P.roues === 'avant' ? 'Avec frein devant, sans frein derrière. ' : ''}50 kg au plus par roulette.</p>` : ''}</div>
+  ${rows.map(i => sel('rows', i, P.rows[i], 'Hauteur de l’étage ' + (i + 1), peut('rows', i)) + P.cols.map((_, j) => { const o = P.off[`${j}:${i}`], on = j === c && i === r; return `<button class="cell${o ? ' off' : ''}${on ? ' on' : ''}" data-a="cell" data-v="${j}:${i}" aria-pressed="${on}" aria-label="Colonne ${j + 1}, étage ${i + 1}${o ? ', vide : ajouter' : on ? ' : enlever' : ''}">${o ? '+' : on ? '×<small>Enlever</small>' : ''}</button>`; }).join('')).join('')}
+  <span></span>${P.cols.map((w, j) => sel('cols', j, w, 'Largeur de la colonne ' + (j + 1), peut('cols', j))).join('')}</div>
+  <div class="chips"><button class="chip" data-a="grow" data-v="rows" ${P.rows.length > 7 || (Z && !zPlus(B, 'rows')) ? 'disabled' : ''}>+ Étage</button><button class="chip" data-a="grow" data-v="cols" ${P.cols.length > 5 || (Z && !zPlus(B, 'cols')) ? 'disabled' : ''}>+ Colonne</button>${P.rows.length > 1 ? '<button class="chip" data-a="shrink" data-v="rows">− Étage</button>' : ''}${P.cols.length > 1 ? '<button class="chip" data-a="shrink" data-v="cols">− Colonne</button>' : ''}</div>
+  <label class="f">Profondeur${sel('D', 0, P.D, 'Profondeur', peut('D'))}</label>
+  <h3 style="margin:18px 0 0">Au sol</h3><div class="chips" style="margin-top:10px">${[['', 'Pieds'], ['libre', 'Roulettes sans frein'], ['avant', 'Frein devant'], ['frein', 'Roulettes avec frein']].map(([v, n]) => `<button class="chip${(P.roues || '') === v ? ' on' : ''}" data-a="roues" data-v="${v}" ${Z && (P.roues || '') !== v && !zTient(B, p => v ? p.roues = v : delete p.roues) ? 'disabled' : ''} aria-pressed="${(P.roues || '') === v}">${n}</button>`).join('')}</div>${P.roues ? `<p class="soft" style="margin:8px 0 0">${P.roues === 'avant' ? 'Avec frein devant, sans frein derrière. ' : ''}50 kg au plus par roulette.</p>` : ''}</div>
   <div class="sec"><div class="row"><h2>Case sélectionnée</h2><button class="btn" data-a="celloff">${off ? 'Ajouter' : 'Enlever'}</button></div>
-  ${off ? '' : `<div class="sw">${Object.keys(C.COLORS).map(x => dot(x, B.col === x, 'bcol')).join('')}</div><div class="chips">${glassChip(B.col, 'bcol')}${softChip(B.col, 'bcol', C.SOFT[B.col] ? B.col : 'Soft gris foncé')}</div>${C.SOFT[B.col] ? `<div class="sw">${Object.keys(C.SOFT).map(x => dot(x, B.col === x, 'bcol')).join('')}</div>` : ''}<p class="soft" style="margin:12px 0 0">${C.SOFT[B.col] ? 'Touche un côté pour poser le Soft Panel, puis encore pour changer de motif : diagonal, rond, vertical, dos lisse, puis rien. Il va dans une case de 35 de haut, devant, au fond ou sur les côtés.' : B.col === C.VERRE ? 'Touche un côté pour poser une paroi en verre, puis encore pour l’enlever. ' + (C.faceOk(P, f.facade, 'porte', C.VERRE) ? 'Sur la façade, le deuxième appui met la porte en verre.' : 'Pas de porte en verre à cette taille.') : `Touche un côté pour poser un panneau ${esc(B.col.toLowerCase())}, puis encore pour changer de type : troué, intérieur, plante (grands trous pour les pots), puis rien. ${C.faceOk(P, f.facade, 'porte', B.col) ? 'Pour une porte, vois plus bas.' : C.tiroirsDe(P, f.facade).length ? 'Pour un tiroir, vois plus bas.' : 'Pas de porte à cette taille.'}`}</p>
-  <div class="three" style="margin-top:10px">${Object.entries(lab).map(([k, [nom, y, x]]) => { const key = f[k], v = P.faces[key], [bg, ink] = v ? C.tint(...v.split('|')) : ['none', 'inherit']; const non = !C.faceOk(P, key, C.SOFT[B.col] ? 'diagonal' : '', B.col); return `<button class="chip${non && !v ? ' non' : ''}" data-a="face" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px;grid-area:${y}/${x}">${nom}${non && !v ? '<br><small>n’existe pas</small>' : ''}${v && v.includes('|') ? '<br>' + esc(v.split('|')[1].replace(/^bas$/, '35 cm, en bas').replace('porte e', 'e').replace(/^tiroir .*/, 'tiroir')) : ''}</button>`; }).join('')}</div>${porteUI(B, c, r)}${potsUI(P, c, r)}${trays(B, c, r)}`}</div>
+  ${off ? '' : `<div class="sw">${Object.keys(C.COLORS).filter(x => !Z || zc.has(x)).map(x => dot(x, B.col === x, 'bcol')).join('')}</div><div class="chips">${!Z || zc.has(C.VERRE) ? glassChip(B.col, 'bcol') : ''}${!Z || [...zc].some(x => C.SOFT[x]) ? softChip(B.col, 'bcol', C.SOFT[B.col] ? B.col : Z ? [...zc].find(x => C.SOFT[x]) : 'Soft gris foncé') : ''}</div>${C.SOFT[B.col] ? `<div class="sw">${Object.keys(C.SOFT).filter(x => !Z || zc.has(x)).map(x => dot(x, B.col === x, 'bcol')).join('')}</div>` : ''}<p class="soft" style="margin:12px 0 0">${C.SOFT[B.col] ? 'Touche un côté pour poser le Soft Panel, puis encore pour changer de motif : diagonal, rond, vertical, dos lisse, puis rien. Il va dans une case de 35 de haut, devant, au fond ou sur les côtés.' : B.col === C.VERRE ? 'Touche un côté pour poser une paroi en verre, puis encore pour l’enlever. ' + (C.faceOk(P, f.facade, 'porte', C.VERRE) ? 'Sur la façade, le deuxième appui met la porte en verre.' : 'Pas de porte en verre à cette taille.') : `Touche un côté pour poser un panneau ${esc(B.col.toLowerCase())}, puis encore pour changer de type : troué, intérieur, plante (grands trous pour les pots), puis rien. ${C.faceOk(P, f.facade, 'porte', B.col) ? 'Pour une porte, vois plus bas.' : C.tiroirsDe(P, f.facade).length ? 'Pour un tiroir, vois plus bas.' : 'Pas de porte à cette taille.'}`}</p>
+  <div class="three" style="margin-top:10px">${Object.entries(lab).map(([k, [nom, y, x]]) => { const key = f[k], v = P.faces[key], [bg, ink] = v ? C.tint(...v.split('|')) : ['none', 'inherit']; const non = !C.faceOk(P, key, C.SOFT[B.col] ? 'diagonal' : '', B.col), vide = Z && !v && !non && !pose(key); return `<button class="chip${(non && !v) || vide ? ' non' : ''}" data-a="face" data-v="${key}" aria-pressed="${!!v}" style="background:${bg};color:${ink};min-height:52px;grid-area:${y}/${x}">${nom}${non && !v ? '<br><small>n’existe pas</small>' : vide ? '<br><small>tu n’en as pas</small>' : ''}${v && v.includes('|') ? '<br>' + esc(v.split('|')[1].replace(/^bas$/, '35 cm, en bas').replace('porte e', 'e').replace(/^tiroir .*/, 'tiroir')) : ''}</button>`; }).join('')}</div>${porteUI(B, c, r)}${potsUI(P, c, r)}${trays(B, c, r)}`}</div>
   <button class="btn big dark" style="margin-top:24px" data-a="bsave">Enregistrer</button></div></div>`;
 }
 
@@ -378,6 +402,7 @@ function sSettings() {
 /* ---------- Affichage ---------- */
 const VIEWS = { pieces: vPieces, meubles: vMeubles, projets: vProjets, recu: vRecu };
 function render(top) {
+  if (U.build?.essai) return; if (U.build?.zero) { zGarde(U.build); U.build.allege = false; }
   const y = scrollY, v = $('#view'), html = VIEWS[U.tab](); if (!RES.isConnected) document.body.append(RES);
   // d'un meuble à l'autre, l'écran est mis à jour sur place : rien ne clignote
   if (U.tab === 'meubles' && v.dataset.vue === 'meubles') morph(v, Object.assign(neuf(html), { className: v.className, id: 'view' })); else pose(v, html); v.dataset.vue = U.tab;
@@ -446,7 +471,11 @@ const A = {
   p: v => { U.p = v || null; render(1); }, cher: v => { U.cher = !!v; render(1); },
   chcopie: () => { const m = C.manques(S), t = C.add(Object.fromEntries(Object.entries(m).map(([i, x]) => [i, x.n])), S.cherche || {}); clip('Pièces USM Haller à chercher :\n' + C.sorted(Object.keys(t)).map(i => `- ${t[i]} × ${C.name(i)}`).join('\n'), 'Liste copiée'); },
   chautre: () => { const n = $('#chnom').value.trim(); if (!n) return toast('Écris d’abord le nom de la pièce.'); const i = 'a|' + n; S.cherche = { ...S.cherche, [i]: (S.cherche?.[i] || 0) + 1 }; undo = null; save(); close(); render(); toast(`${n} ajouté à la liste`, '', 1600); },
-  new: () => startBuild({ kind: 'new', nom: '' }), idea: v => { U.idea = U.ideas[v]; sIdee(); }, ibuy: () => { U.idea = U.buy; sIdee(); }, irest: v => { U.idea = U.rest[v]; $('#sheet').firstChild.scrollTop = 0; sIdee(); }, iver: v => { U.idea = U.vers[v]; sIdee(); },
+  new: () => startBuild({ kind: 'new', nom: '' }),
+  zero: () => { let tout = false, p = zDepart(zStock({})); if (!p) { tout = true; p = zDepart(zStock({ tout })); } if (!p) return toast('Il n’y a pas assez de tubes, de boules, de connecteurs ou de pieds pour monter une case.');
+    U.prio = true; const c = [...zCoul(zStock({ tout }))]; startBuild({ kind: 'new', nom: '', plan: p, zero: true, tout }); if (!c.includes('Blanc') && c.length) { U.build.col = c[0]; render(1); } if (tout) toast('Tes pièces libres ne suffisent pas pour une case : tes meubles démontés sont comptés.'); },
+  ztout: v => { const B = U.build, l = zManque(B.plan, zStock({ tout: !!v })); if (C.sum(l)) return toast(`Ce dessin utilise des pièces de tes meubles : ${lackTxt(l)}.`); B.tout = !!v; const c = zCoul(zStock(B)); if (!c.has(B.col) && c.size) B.col = c.has('Blanc') ? 'Blanc' : [...c][0]; render(); },
+  idea: v => { U.idea = U.ideas[v]; sIdee(); }, irest: v => { U.idea = U.rest[v]; $('#sheet').firstChild.scrollTop = 0; sIdee(); }, iver: v => { U.idea = U.vers[v]; sIdee(); },
   itype: v => { U.type = v; U.more = false; render(); }, iopt: () => { U.opt = !U.opt; render(); }, imore: () => { U.more = true; render(); },
   iedit: () => { const i = U.idea; startBuild({ kind: 'new', nom: freeName(C.TYPES[i.type]), plan: i.plan }); },
   iproj: () => { const p = newProject(U.idea); close(); U.p = p.id; change(`Projet ${p.nom} créé`, () => enter([p])); scrollTo(0, 0); },
@@ -475,7 +504,7 @@ const A = {
       // la liste suit le dessin par différence, comme pour un meuble : les ajustements faits à la main restent.
       // Un projet qui avait une liste sans dessin la garde telle quelle (listes de l'Excel)
       const was = JSON.parse(B.was); if (touched && p.fixe && dessine) p.fixe = C.clean(C.add(p.fixe, C.suivre(p.fixe, was, plan, JSON.stringify({ ...was, hide: 0 }) !== JSON.stringify({ ...plan, hide: 0 }) || sol(was) !== sol(plan)))); });
-    else { const id = uid('p'); U.p = id; change(`Projet ${nom} créé`, () => S.projets.push({ id, nom, plan, demonte: [] })); } scrollTo(0, 0); },
+    else { const id = uid('p'); U.p = id; change(`Projet ${nom} créé`, () => { const p = { id, nom, plan, demonte: B.zero ? zDemonte(plan) : [] }; B.zero ? enter([p]) : S.projets.push(p); }); } scrollTo(0, 0); },
   // un appui sélectionne la case, un second l'enlève ; un appui sur une case vide la remet
   cell: v => { const B = U.build, same = B.cell.join(':') === v; B.cell = v.split(':').map(Number); if (same || B.plan.off[v]) return A.celloff(); render(); }, celloff: () => { const B = U.build, k = B.cell.join(':'); if (B.plan.off[k]) delete B.plan.off[k]; else if (C.cells(B.plan).length > 1) B.plan.off[k] = 1; else return toast('Il faut garder au moins une case.'); render(); },
   bcol: v => { U.build.col = v; render(); },
@@ -529,6 +558,15 @@ const A = {
   logout: () => { srv = null; try { localStorage.removeItem(CFG); } catch {} sSettings(); }, syncnow: () => { delete srv.bad; return sync(); },
   'keep-here': () => { L.rev = U.conf.rev; U.conf = null; keep(CFG, srv); L.dirty = true; close(); save(); }, 'keep-there': () => { const r = U.conf; U.conf = null; keep(CFG, srv); close(); take(r); render(); },
 };
+// Repartir à 0 : + Étage et + Colonne prennent la taille voisine, sinon la plus proche qu'on peut monter
+function zPlus(B, v) { const d = B.plan[v].at(-1); return [...C.TUBES].map(x => x / 10).sort((a, b) => Math.abs(a - d) - Math.abs(b - d)).find(x => zTient(B, p => p[v].push(x))); }
+for (const k of ['face', 'tray', 'pot']) { const f = A[k];
+  // un appui saute les types qu'on n'a pas, sans rien changer d'autre au dessin
+  A[k] = v => { const B = U.build; if (!B?.zero) return f(v); const depart = copy(B.plan), sac = p => k === 'pot' ? p.pots ||= {} : p.faces, have = zStock(B), avant = sac(depart)[v]; let x = avant, l = null, bien = false; B.essai = true;
+    try { for (let i = 0; i < 14; i++) { B.plan = copy(depart); if (x) sac(B.plan)[v] = x; else delete sac(B.plan)[v]; f(v); const n = sac(B.plan)[v]; if (n === x) break; x = n; if (n === avant) break; const m = zManque(B.plan, have); if (!C.sum(m)) { bien = !(k !== 'pot' && !n && l && avant && avant.split('|')[0] !== B.col); break; } l ||= m; } } finally { B.essai = false; }
+    if (!bien) { B.plan = depart; if (l) zNon(l); } if (B.plan.pots && !Object.keys(B.plan.pots).length) delete B.plan.pots; render(); }; }
+{ const g = A.grow; A.grow = v => { const B = U.build; if (!B?.zero) return g(v); const x = zPlus(B, v); if (!x) return; B.essai = true; g(v); B.essai = false; B.plan[v][B.plan[v].length - 1] = x; trim(B.plan); B.allege = true; render(); }; }
+for (const k of ['cell', 'celloff']) { const f = A[k]; A[k] = v => { if (U.build?.zero) U.build.allege = true; return f(v); }; }
 function tapBoule(k) { const P = U.build.plan, off = P.hide.includes(k); holdName(); P.hide = off ? P.hide.filter(h => h !== k) : [...P.hide, k]; render(); toast(`Boule ${off ? 'remise' : 'enlevée'}`, 0, 1800); }
 // Tube ou boule visible le plus proche du doigt, dans un rayon de 16 px ; une boule est petite, elle passe d'abord si on la touche presque
 function tapTube(x, y) {
@@ -540,6 +578,7 @@ function tapTube(x, y) {
 const repick = () => U.picking && sheetOpen() ? A.edadd(U.picking) : render();
 document.addEventListener('click', e => {
   if (e.target.id === 'sheet' && !U.conf) return retour() || close();
+  if (U.build?.zero && !$('#toast button')) $('#toast').hidden = true;
   if (U.build && e.target.closest('[data-tubes]')) return tapTube(e.clientX, e.clientY);
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
   if (a === 'undo') $('#toast').hidden = true;
@@ -555,7 +594,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && sheetOpen(
 document.addEventListener('change', e => {
   const t = e.target, d = t.dataset;
   if (d.q) { const s = steps[d.q](d.v); s.set(Math.min(9999, Math.max(0, Math.round(+t.value) || 0))); t.value = s.get(); }
-  else if (d.b) { holdName(); const P = U.build.plan;
+  else if (d.b) { holdName(); const P = U.build.plan; U.build.allege = true;
     // un étage change de hauteur : ses tiroirs gardent la leur, si elle tient encore
     if (d.b === 'rows') P.cols.forEach((_, c) => { const k = `f:${c}:${d.i}`; if (/\|tiroir$/.test(P.faces[k] || '')) P.faces[k] = P.faces[k].split('|')[0] + '|' + C.tiroirDe(P.rows[+d.i]); });
     d.b === 'D' ? P.D = +t.value : P[d.b][+d.i] = +t.value; trim(P); render(); }

@@ -105,3 +105,4 @@ main>.list{max-width:760px}
 .card b.cote{display:block;letter-spacing:-.02em}
 @media(max-width:600px){.card b.cote{font-size:min(14px,3.4vw);white-space:nowrap}}
 @media(max-width:359px){.card b.cote{font-size:14px;white-space:normal}}
+.dessin .chip:disabled{opacity:.35}
