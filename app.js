@@ -225,6 +225,7 @@ function vProjets() {
   if (U.build) return vBuild();
   if (U.p) { const p = S.projets.find(x => x.id === U.p); if (p) return vProjet(p); U.p = null; }
   if (U.cher) return vCherche();
+  if (U.zero) return vZero();
   const nc = C.sum(Object.values(C.manques(S)).map(x => x.n)) + C.sum(S.cherche || {});
   const rows = S.projets.map(p => { const st = C.projectState(S, p.id), n = C.sum(st.lack); return `<button class="item" data-a="p" data-v="${p.id}">${p.plan ? drawing(p.plan, 96, 70, { edge: .8, feet: feet(st.need) }) : '<div class="ghost" style="width:90px">?</div>'}<span><b>${esc(p.nom)}</b><span class="soft">${pl(C.sum(st.need), 'pièce')}</span></span><span style="font-weight:700;text-align:right" class="${n ? 'bad' : ''}">${n ? 'Manque ' + n : 'Complet'}</span></button>`; }).join('');
   return `<div class="row"><h1>Projets</h1><button class="btn dark" data-a="new">+ Nouveau</button></div><div class="duo projets"><div class="g"><div class="list" style="margin-top:12px">${rows || '<p>Aucun projet. Crée le premier avec « Nouveau ».</p>'}</div>${S.projets.length > 1 ? '<small style="display:block;margin-top:8px">Le stock est réservé dans cet ordre : le premier projet se sert d’abord.</small>' : ''}<button class="btn big cher" data-a="cher" data-v="1"><span>Pièces à chercher</span><b>${nc}</b></button></div><div class="d">
@@ -252,7 +253,7 @@ function vIdees() {
   if (U.opt) b += `<div class="soft">Taille maximum</div><div class="three opts">${Object.entries(MAXI).map(([k, [n, l]]) => `<label class="f">${n}<select data-c="maxi" data-i="${k}"><option value="">Libre</option>${l.map(x => `<option value="${x}" ${+U.maxi[k] === x ? 'selected' : ''}>${fr(x)} cm</option>`).join('')}</select></label>`).join('')}</div>
     <label class="f">Et si je démonte<select data-c="idem"><option value="">Aucun meuble</option>${S.meubles.map(m => `<option value="${m.id}" ${U.dem === m.id ? 'selected' : ''}>${esc(m.nom)}</option>`).join('')}</select></label>
     <label class="ck"><input type="checkbox" data-c="keep" ${U.keep ? 'checked' : ''}><span>Garder de côté les pièces de mes projets</span></label>`;
-  const tip = '<button class="tip" data-a="zero"><b>Repartir à 0</b><span>Un dessin vide, où tu ne poses que les pièces que tu as.</span></button>';
+  const tip = `<button class="btn big cher" data-a="zero" data-v="1"><span>Repartir à 0</span><b>${zFuturs().length || ''}</b></button>`;
   if (!res) return b + `<p class="soft" role="status">Je cherche les meilleures combinaisons…</p>${tip}</div>`;
   if (many) { U.ideas = res.list; const n = C.sum(have) - C.sum(res.left);
     return b + (res.list.length ? `<p style="margin:6px 0 0"><b>${res.list.length > 1 ? `Ces ${res.list.length} meubles sont montables en même temps.` : 'Un seul meuble tient avec ce stock.'}</b> <span class="soft">Ils utilisent ${pl(n, 'pièce')}.</span></p><div class="cards">${res.list.map((x, i) => ideaCard(x, 'idea', i)).join('')}</div>${res.list.length > 1 ? `${S.projets.length && !U.keep ? prio(S.projets.map(p => p.nom)).replace('Le faire', 'Les faire') : ''}<button class="btn" style="margin-top:14px" data-a="iall">En faire des projets</button>` : ''}` : '<p>Pas assez de pièces libres pour ces dimensions.</p>') + tip + '</div>'; }
@@ -293,8 +294,10 @@ function vProjet(p) {
   <div class="row" style="margin-top:22px">${k ? `<button class="link" data-a="up" data-v="${p.id}">Passer en priorité</button>` : '<span></span>'}<button class="link bad" data-a="pdel" data-v="${p.id}">Supprimer le projet</button></div></div></div>`;
 }
 
-/* ---------- Repartir à 0 : le même dessin, mais seulement avec les pièces qu'on a ---------- */
-const zStock = B => C.clean(B.tout ? S.meubles.reduce((a, m) => C.add(a, m.parts), S.libre) : S.libre);
+/* ---------- Repartir à 0 : imaginer d'autres meubles avec tout ce qu'on possède (un déménagement…), sans toucher aux vrais projets ----------
+   S.futurs = [{ id, nom, plan }] ; chacun prend ses pièces dans le total : stock libre et meubles démontés */
+const zTotal = () => S.meubles.reduce((a, m) => C.add(a, m.parts), S.libre), zFuturs = () => (S.futurs || []).filter(x => x.plan);
+const zStock = B => C.clean(zFuturs().filter(x => x.id !== B.zid).reduce((a, x) => C.add(a, C.calc(x.plan), -1), zTotal()));
 const zManque = (P, have) => C.lacking(C.calc(P), have), zOk = (P, have) => !C.sum(zManque(P, have));
 const zNu = P => { const p = copy(P); p.faces = {}; delete p.pots; delete p.tringles; return p; };
 // la structure seule tient-elle avec ce stock, une fois f appliqué ? (les panneaux trop grands ou en trop s'enlèvent tout seuls)
@@ -306,11 +309,26 @@ function zDepart(have) { let best = null, bd = 1e9; const l = C.TUBES.map(x => x
 const zCoul = have => { const c = new Set(Object.keys(have).filter(i => i[0] === 'p' && have[i] > 0 && !i.endsWith('|' + C.SERRE)).map(i => C.parse(i).col)); return c; };
 const zNon = l => setTimeout(() => toast(`Tu n’as pas ce qu’il faut : il manque ${lackTxt(l)}.`), 0);
 // passe avant chaque affichage : un changement qui demande une pièce absente est annulé
-function zGarde(B) { const have = zStock(B), m = zManque(B.plan, have); if (!C.sum(m)) { B.bon = copy(B.plan); return; }
+function zGarde(B) { const have = zStock(B), m = zManque(B.plan, have); B.bon ||= copy(B.plan); if (!C.sum(m)) { B.bon = copy(B.plan); return; }
   if (B.allege) { const p = copy(B.plan), n = zAllege(p, have); if (zOk(p, have)) { B.plan = p; B.bon = copy(p); setTimeout(() => toast(`${pl(n, 'panneau').replace('panneaus', 'panneaux')} ${n > 1 ? 'n’ont pas été posés' : 'n’a pas été posé'} : tu n’en as pas à cette taille.`), 0); return; } }
   if (C.sum(m) <= C.sum(zManque(B.bon, have))) { B.bon = copy(B.plan); return; }   // le stock a changé entre-temps : on peut toujours alléger
   B.plan = copy(B.bon); fitCell(B); zNon(m); }
-const zReste = B => { const h = zStock(B), n = C.calc(B.plan), r = f => C.sum(Object.fromEntries(Object.entries(h).filter(([k]) => f(k)).map(([k, v]) => [k, Math.max(0, v - (n[k] || 0))]))); return `Il te reste ${pl(r(k => k === 's|boule'), 'boule')}, ${pl(r(k => k[0] === 't'), 'tube')} et ${pl(r(k => k[0] === 'p' && !k.endsWith('|' + C.SERRE)), 'panneau').replace('panneaus', 'panneaux')}.`; };
+const zReste = () => { const h = zStock({}), r = f => C.sum(Object.fromEntries(Object.entries(h).filter(([k, v]) => v > 0 && f(k)))); return `Il te reste ${pl(r(k => k === 's|boule'), 'boule')}, ${pl(r(k => k[0] === 't'), 'tube')} et ${pl(r(k => k[0] === 'p' && !k.endsWith('|' + C.SERRE)), 'panneau').replace('panneaus', 'panneaux')}.`; };
+// ce qui manque à chacun, dans l'ordre de la liste : seulement si des pièces sont parties depuis
+const zEtat = () => { let have = zTotal(); return new Map(zFuturs().map(x => { const need = C.calc(x.plan), lack = C.lacking(need, have); have = C.add(have, need, -1); return [x.id, { need, lack }]; })); };
+function vZero() {
+  const e = zEtat(), x = U.z && zFuturs().find(q => q.id === U.z); if (x) return vFutur(x, e.get(x.id)); U.z = null;
+  const rows = zFuturs().map(p => { const { need, lack } = e.get(p.id), n = C.sum(lack); return `<button class="item" data-a="z" data-v="${p.id}">${drawing(p.plan, 96, 70, { edge: .8, feet: feet(need) })}<span><b>${esc(p.nom)}</b><span class="soft">${pl(C.sum(need), 'pièce')}</span></span><span style="font-weight:700;text-align:right" class="${n ? 'bad' : ''}">${n ? 'Manque ' + n : 'Complet'}</span></button>`; }).join('');
+  return `<button class="link" data-a="zero" data-v="" style="margin-top:-12px">‹ Projets</button><div class="row"><h1>Repartir à 0</h1><button class="btn dark" data-a="znew">+ Nouveau</button></div><div class="duo projets"><div class="g"><div class="list" style="margin-top:12px">${rows || '<p>Imagine tes prochains meubles avec toutes tes pièces, comme si tout était démonté.</p>'}</div><small style="display:block;margin-top:8px">${zReste()}</small></div></div>`;
+}
+function vFutur(p, { need, lack }) { const n = C.sum(lack);
+  return `<div class="duo projet"><div class="g"><button class="link" data-a="z" data-v="" style="margin-top:-12px">‹ Repartir à 0</button><h1>${esc(p.nom)}</h1><div class="soft" style="margin-top:4px">${dimTxt(p.plan)}</div>${avecPortes(p.id, p.plan, 350, 240, { lack: tubeLack(lack), feet: feet(need) })}
+  <div class="row wrap" style="margin-top:12px;gap:8px;justify-content:flex-start"><button class="btn" data-a="zedit" data-v="${p.id}">Modifier le dessin</button></div></div><div class="d">
+  <div class="sec"><h2 class="${n ? 'bad' : ''}" style="font-size:26px;font-weight:800">${n ? `Il manque ${pl(n, 'pièce')}` : 'Tu as toutes les pièces'}</h2></div>
+  ${C.sorted(Object.keys(lack)).map(i => `<div class="edit"><span class="row" style="justify-content:flex-start"><span style="width:62px;flex:none">${thumb(i, 56)}</span><span>${esc(C.name(i))}</span></span><b class="bad">× ${lack[i]}</b></div>`).join('')}
+  <div class="sec"><h2>Pièces utilisées</h2><div style="margin-top:12px">${composition(need)}</div></div>
+  <button class="btn big dark" style="margin-top:22px" data-a="zproj" data-v="${p.id}">En faire un projet</button>
+  <div class="row" style="margin-top:22px"><span></span><button class="link bad" data-a="zdel" data-v="${p.id}">Supprimer</button></div></div></div>`; }
 // meubles à démonter pour ce dessin : ceux qui comblent le plus de manques d'abord
 const zDemonte = P => { let have = { ...S.libre }, l = []; for (;;) { const m = zManque(P, have); if (!C.sum(m)) return l; const g = S.meubles.filter(x => !l.includes(x.id)).map(x => [x, C.sum(m) - C.sum(zManque(P, C.add(have, x.parts)))]).sort((a, b) => b[1] - a[1])[0]; if (!g || !g[1]) return l; l.push(g[0].id); have = C.add(have, g[0].parts); } };
 /* ---------- Dessiner par cases ---------- */
@@ -321,16 +339,16 @@ function vBuild() {
   // chaque bouton est à la place du côté sur le dessin : [nom, rangée, colonne] ; le fond part en haut à droite, comme la perspective
   const lab = { haut: ['Dessus', 1, 2], fond: ['Fond', 1, 3], gauche: ['Gauche', 2, 1], facade: ['Façade', 2, 2], droite: ['Droite', 2, 3], bas: ['Dessous', 3, 2] };
   const rows = P.rows.map((_, i) => P.rows.length - 1 - i), peut = (k, i) => Z && (x => zTient(B, p => k === 'D' ? p.D = x : p[k][i] = x));
-  const zc = Z && zCoul(Z), pris = Z && zDemonte(P), clash = Z ? C.rivals(S, { id: '?', nom: '', plan: P, demonte: pris }) : [];
+  const zc = Z && zCoul(Z);
   // dans la couleur choisie, reste-t-il un panneau pour ce côté ?
   const pose = key => ['', 'troué', 'intérieur', 'plante', 'porte', 'coulissante', 'porte escamotable', ...C.MOTIFS, 'lisse'].some(v => C.faceOk(P, key, v, B.col) && zOk({ ...P, faces: { ...P.faces, [key]: B.col + (v ? '|' + v : '') } }, Z));
-  return `<div class="duo dessin"><div class="g"><div class="row"><button class="link" data-a="bcancel" style="margin-top:-12px">Annuler</button></div><h1>${Z ? 'Repartir à 0' : B.kind === 'm' ? 'Forme du meuble' : 'Dessine ton meuble'}</h1>${Z ? `<div class="chips">${[['', 'Mes pièces libres'], ['1', 'Avec mes meubles démontés']].map(([v, n]) => `<button class="chip${!!v === !!B.tout ? ' on' : ''}" data-a="ztout" data-v="${v}" aria-pressed="${!!v === !!B.tout}">${n}</button>`).join('')}</div>` : ''}
+  return `<div class="duo dessin"><div class="g"><div class="row"><button class="link" data-a="bcancel" style="margin-top:-12px">Annuler</button></div><h1>${B.kind === 'm' ? 'Forme du meuble' : 'Dessine ton meuble'}</h1>
   <label class="f">Nom<input type="text" id="bname" maxlength="60" value="${esc(B.nom)}" placeholder="Ex. : Bibliothèque salon"></label>
   <div data-tubes style="cursor:pointer">${drawing(P, 350, 230, { lack: tubeLack(lack), feet: feet(need), pick: true })}</div>
   <small style="display:block;margin-top:8px">Touche un tube ou une boule du dessin pour l’enlever. Touche le pointillé pour le remettre.${B.kind === 'm' ? (suit(S.meubles.find(x => x.id === B.id)) ? ' La liste de pièces suivra le dessin.' : ' Ce dessin ne change pas la liste de pièces du meuble.') : ''}</small>
   <div class="soft" style="margin-top:6px">${dimTxt(P)} : ${pl(need['s|boule'] || 0, 'boule')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 't'))), 'tube')}, ${pl(C.sum(Object.fromEntries(Object.entries(need).filter(([k]) => k[0] === 'p'))), 'panneau').replace('panneaus', 'panneaux')}</div>
   ${have ? `<b class="${n ? 'bad' : ''}">${!n ? 'Tout est en stock libre' : !la ? `Tout est en stock, mais ${pl(n, 'pièce')} ${n > 1 ? 'sont réservées' : 'est réservée'} par tes autres projets` : 'Il manque ' + pl(n, 'pièce') + (avantLui ? ', une fois tes autres projets servis' : '')}</b>` : ''}
-  ${Z ? `<b>Tu as toutes les pièces.</b> <span class="soft">${zReste(B)}</span>${pris.length ? `<div class="soft">À démonter : ${esc(et(pris.map(id => S.meubles.find(m => m.id === id).nom)))}.</div>` : ''}${clash.length ? prio(clash) : ''}` : ''}
+  ${Z ? `<b class="${C.sum(zManque(P, Z)) ? 'bad' : ''}">${C.sum(zManque(P, Z)) ? 'Il manque ' + pl(C.sum(zManque(P, Z)), 'pièce') : 'Tu as toutes les pièces'}</b>` : ''}
   </div><div class="d"><div class="sec"><h2>Cases, vues de face (cm)</h2><small>Touche une case pour la choisir, encore une fois pour l’enlever, et + pour la remettre.</small><div class="grid" style="grid-template-columns:70px repeat(${P.cols.length},minmax(62px,1fr))">
   ${rows.map(i => sel('rows', i, P.rows[i], 'Hauteur de l’étage ' + (i + 1), peut('rows', i)) + P.cols.map((_, j) => { const o = P.off[`${j}:${i}`], on = j === c && i === r; return `<button class="cell${o ? ' off' : ''}${on ? ' on' : ''}" data-a="cell" data-v="${j}:${i}" aria-pressed="${on}" aria-label="Colonne ${j + 1}, étage ${i + 1}${o ? ', vide : ajouter' : on ? ' : enlever' : ''}">${o ? '+' : on ? '×<small>Enlever</small>' : ''}</button>`; }).join('')).join('')}
   <span></span>${P.cols.map((w, j) => sel('cols', j, w, 'Largeur de la colonne ' + (j + 1), peut('cols', j))).join('')}</div>
@@ -450,7 +468,7 @@ const fitCell = B => { B.cell = [Math.min(B.cell[0], B.plan.cols.length - 1), Ma
 const startBuild = o => { const p = o.plan ? copy(o.plan) : C.newPlan(); p.off ||= {}; p.hide ||= []; if (!p.rows.length) p.rows = [35]; U.build = { ...o, plan: p, was: JSON.stringify(p), cell: [0, 0], col: 'Blanc' }; U.tab = 'projets'; close(); render(1); };
 
 const A = {
-  tab: v => { U.tab = v; if (v === 'projets') { U.p = null; U.cher = false; } render(1); },
+  tab: v => { U.tab = v; if (v === 'projets') { U.p = null; U.cher = false; U.zero = false; U.z = null; } render(1); },
   free: v => { U.free = !!v; render(); }, sub: v => { U.sub = v; render(1); }, col: v => { U.col = v; render(); },
   piece: sPiece, close, settings: sSettings,
   setfree: id => { const n = U.sheetQty, o = S.libre[id] || 0; close(); if (n !== o) change(`${C.name(id)} : ${o} → ${n} en stock`, () => S.libre[id] = n); },
@@ -472,9 +490,12 @@ const A = {
   chcopie: () => { const m = C.manques(S), t = C.add(Object.fromEntries(Object.entries(m).map(([i, x]) => [i, x.n])), S.cherche || {}); clip('Pièces USM Haller à chercher :\n' + C.sorted(Object.keys(t)).map(i => `- ${t[i]} × ${C.name(i)}`).join('\n'), 'Liste copiée'); },
   chautre: () => { const n = $('#chnom').value.trim(); if (!n) return toast('Écris d’abord le nom de la pièce.'); const i = 'a|' + n; S.cherche = { ...S.cherche, [i]: (S.cherche?.[i] || 0) + 1 }; undo = null; save(); close(); render(); toast(`${n} ajouté à la liste`, '', 1600); },
   new: () => startBuild({ kind: 'new', nom: '' }),
-  zero: () => { let tout = false, p = zDepart(zStock({})); if (!p) { tout = true; p = zDepart(zStock({ tout })); } if (!p) return toast('Il n’y a pas assez de tubes, de boules, de connecteurs ou de pieds pour monter une case.');
-    U.prio = true; const c = [...zCoul(zStock({ tout }))]; startBuild({ kind: 'new', nom: '', plan: p, zero: true, tout }); if (!c.includes('Blanc') && c.length) { U.build.col = c[0]; render(1); } if (tout) toast('Tes pièces libres ne suffisent pas pour une case : tes meubles démontés sont comptés.'); },
-  ztout: v => { const B = U.build, l = zManque(B.plan, zStock({ tout: !!v })); if (C.sum(l)) return toast(`Ce dessin utilise des pièces de tes meubles : ${lackTxt(l)}.`); B.tout = !!v; const c = zCoul(zStock(B)); if (!c.has(B.col) && c.size) B.col = c.has('Blanc') ? 'Blanc' : [...c][0]; render(); },
+  zero: v => { U.zero = !!v; U.z = null; render(1); }, z: v => { U.z = v || null; render(1); },
+  znew: () => { const have = zStock({}), n = C.newPlan(), c = [...zCoul(have)]; let p = zOk(zNu(n), have) ? n : zDepart(have); if (!p) return toast('Il ne reste pas assez de tubes, de boules, de connecteurs ou de pieds pour une case.');
+    zAllege(p, have); startBuild({ kind: 'new', nom: '', plan: p, zero: true }); if (!c.includes('Blanc') && c.length) { U.build.col = c[0]; render(1); } },
+  zedit: v => { const x = S.futurs.find(q => q.id === v); startBuild({ kind: 'new', nom: x.nom, plan: x.plan, zero: true, zid: v }); },
+  zdel: v => { const x = S.futurs.find(q => q.id === v); U.z = null; change(`${x.nom} supprimé`, () => S.futurs = S.futurs.filter(q => q !== x)); scrollTo(0, 0); },
+  zproj: v => { const x = S.futurs.find(q => q.id === v), id = uid('p'); U.zero = false; U.z = null; U.p = id; change(`Projet ${x.nom} créé`, () => { S.projets.push({ id, nom: x.nom, plan: copy(x.plan), demonte: zDemonte(x.plan) }); S.futurs = S.futurs.filter(q => q !== x); }); scrollTo(0, 0); },
   idea: v => { U.idea = U.ideas[v]; sIdee(); }, irest: v => { U.idea = U.rest[v]; $('#sheet').firstChild.scrollTop = 0; sIdee(); }, iver: v => { U.idea = U.vers[v]; sIdee(); },
   itype: v => { U.type = v; U.more = false; render(); }, iopt: () => { U.opt = !U.opt; render(); }, imore: () => { U.more = true; render(); },
   iedit: () => { const i = U.idea; startBuild({ kind: 'new', nom: freeName(C.TYPES[i.type]), plan: i.plan }); },
@@ -497,6 +518,7 @@ const A = {
     const stock = ids.length && $('#sustock')?.checked;
     if (stock) { const lack = ids.filter(i => diff[i] > (S.libre[i] || 0)); if (lack.length) return toast('Pas assez en stock : ' + lack.map(C.name).join(', ')); }
     if (ids.length) close(); U.build = null;
+    if (B.zero) { const x = (S.futurs || []).find(q => q.id === B.zid), id = x ? x.id : uid('z'); U.zero = true; U.z = id; change(x ? `${nom} redessiné` : `${nom} ajouté`, () => { x ? Object.assign(S.futurs.find(q => q.id === id), { nom, plan }) : S.futurs = [...(S.futurs || []), { id, nom, plan }]; }); return scrollTo(0, 0); }
     // supprimé entre-temps sur un autre appareil : le dessin n'est pas perdu, il devient un projet
     if (B.kind !== 'new' && !(B.kind === 'm' ? S.meubles : S.projets).some(x => x.id === B.id)) B.kind = 'new';
     if (B.kind === 'm') { U.tab = 'meubles'; U.m = B.id; change(`${nom} dessiné`, () => { const m = S.meubles.find(x => x.id === B.id); m.nom = nom; m.plan = plan; if (ids.length) { m.parts = C.clean(C.add(m.parts, diff)); if (stock) S.libre = C.add(S.libre, diff, -1); } }); }
@@ -504,7 +526,7 @@ const A = {
       // la liste suit le dessin par différence, comme pour un meuble : les ajustements faits à la main restent.
       // Un projet qui avait une liste sans dessin la garde telle quelle (listes de l'Excel)
       const was = JSON.parse(B.was); if (touched && p.fixe && dessine) p.fixe = C.clean(C.add(p.fixe, C.suivre(p.fixe, was, plan, JSON.stringify({ ...was, hide: 0 }) !== JSON.stringify({ ...plan, hide: 0 }) || sol(was) !== sol(plan)))); });
-    else { const id = uid('p'); U.p = id; change(`Projet ${nom} créé`, () => { const p = { id, nom, plan, demonte: B.zero ? zDemonte(plan) : [] }; B.zero ? enter([p]) : S.projets.push(p); }); } scrollTo(0, 0); },
+    else { const id = uid('p'); U.p = id; change(`Projet ${nom} créé`, () => S.projets.push({ id, nom, plan, demonte: [] })); } scrollTo(0, 0); },
   // un appui sélectionne la case, un second l'enlève ; un appui sur une case vide la remet
   cell: v => { const B = U.build, same = B.cell.join(':') === v; B.cell = v.split(':').map(Number); if (same || B.plan.off[v]) return A.celloff(); render(); }, celloff: () => { const B = U.build, k = B.cell.join(':'); if (B.plan.off[k]) delete B.plan.off[k]; else if (C.cells(B.plan).length > 1) B.plan.off[k] = 1; else return toast('Il faut garder au moins une case.'); render(); },
   bcol: v => { U.build.col = v; render(); },

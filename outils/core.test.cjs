@@ -301,3 +301,9 @@ test('taille de boule à boule, à l’extérieur, sans pieds ni roulettes', () 
   const S = { 's|pied': 40, 't|750|': 40, 't|350|': 60, 't|500|': 40, 's|boule': 60, 's|connecteur': 300, 'p|Blanc|35|75|': 20, 'p|Blanc|35|50|': 20, 'p|Blanc|35|35|': 20 }, l = C.suggest(S, { max: { W: 77.3, H: 75, D: 37.3 } }).list;
   assert.ok(l.length); for (const i of l) { const d = C.horsTout(i.plan); assert.ok(d.W <= 77.3 && d.H <= 75 && d.D <= 37.3, JSON.stringify(d)); }
 });
+
+test('meubles imaginés (repartir à 0) : gardés, nettoyés, et sans effet sur les vrais projets', () => {
+  const plan = { cols: [75], rows: [35], D: 35, off: {}, hide: [], faces: { 'h:0:0': 'Blanc' } }, d = { v: 1, libre: { 's|boule': 4 }, meubles: [], projets: [{ id: 'p1', nom: 'A', plan }] };
+  const t = C.tidy({ ...d, futurs: [{ id: 'z1', nom: 'Salon', plan }, { id: 'z2', nom: 'Sans dessin' }, null] });
+  assert.deepEqual(t.futurs.map(x => x.nom), ['Salon']); assert.equal(C.tidy(d).futurs, undefined); assert.deepEqual(C.manques(t), C.manques(C.tidy(d)));
+});
