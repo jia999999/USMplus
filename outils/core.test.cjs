@@ -292,12 +292,18 @@ test('Inos : chaque modèle proposé a son dessin, et les anciens noms restent r
   assert.equal(C.objet('Inos C4 (2 ouvert) noir'), null); assert.equal(C.tidy({ libre: { 'a|Inos C4 (5 ouvert) noir': 2 }, meubles: [], projets: [] }).libre['a|Inos C4 (5 ouvert) noir'], 2);
 });
 
-test('taille de boule à boule, à l’extérieur, sans pieds ni roulettes', () => {
-  const t = (cols, rows, D, plus = {}) => { const d = C.horsTout({ cols, rows, D, off: {}, hide: [], faces: {}, ...plus }); return [d.W, d.D, d.H]; };
-  assert.deepEqual(t([75, 75], [35, 35], 35), [152.3, 37.3, 72.3]);                      // largeur et profondeur du buffet C2 : 1523 × 373
-  assert.deepEqual(t([39.5], [17.5, 17.5, 17.5], 50, { roues: 'avant' }), [41.8, 52.3, 54.8]);   // caisson : 418 × 523 ; les roulettes ne comptent pas
-  assert.deepEqual(t([35], [], 35), [37.3, 37.3, 2.3]);                                  // un plateau seul
-  assert.deepEqual(t([75, 50], [35], 35, { off: { '1:0': 1 } }), [77.3, 37.3, 37.3]);    // une colonne enlevée ne compte plus
+test('taille : largeur et profondeur de boule à boule, hauteur depuis le sol, pieds ou roulettes compris', () => {
+  const t = (cols, rows, D, plus = {}, parts) => { const d = C.horsTout({ cols, rows, D, off: {}, hide: [], faces: {}, ...plus }, parts); return [d.W, d.D, d.H]; };
+  assert.deepEqual(t([75, 75], [35, 35], 35), [152.3, 37.3, 74]);                        // buffet : 74 de haut chez Smow
+  assert.deepEqual(t([75], [15], 35, { roues: 'libre' }), [77.3, 37.3, 23]);             // caisson à roulettes : 23 de haut chez Smow
+  assert.deepEqual(t([39.5], [17.5, 17.5, 17.5], 50, { roues: 'avant' }), [41.8, 52.3, 60.5]);
+  // la liste de pièces du meuble passe avant le plan
+  assert.deepEqual(t([75], [35], 35, {}, { 's|boule': 8 }), [77.3, 37.3, 37.3]);         // sans pieds : rien en plus
+  assert.deepEqual(t([75], [35], 35, {}, { 's|pied': 4 }), [77.3, 37.3, 39]);
+  assert.deepEqual(t([75], [35], 35, {}, { 's|pied-angle': 4 }), [77.3, 37.3, 39]);
+  assert.deepEqual(t([75], [35], 35, {}, { 's|roulette': 2, 's|roulette-frein': 2 }), [77.3, 37.3, 43]);
+  assert.deepEqual(t([35], [], 35, {}, {}), [37.3, 37.3, 2.3]);                          // un plateau seul
+  assert.deepEqual(t([75, 50], [35], 35, { off: { '1:0': 1 } }), [77.3, 37.3, 39]);      // une colonne enlevée ne compte plus
   const S = { 's|pied': 40, 't|750|': 40, 't|350|': 60, 't|500|': 40, 's|boule': 60, 's|connecteur': 300, 'p|Blanc|35|75|': 20, 'p|Blanc|35|50|': 20, 'p|Blanc|35|35|': 20 }, l = C.suggest(S, { max: { W: 77.3, H: 75, D: 37.3 } }).list;
   assert.ok(l.length); for (const i of l) { const d = C.horsTout(i.plan); assert.ok(d.W <= 77.3 && d.H <= 75 && d.D <= 37.3, JSON.stringify(d)); }
 });
